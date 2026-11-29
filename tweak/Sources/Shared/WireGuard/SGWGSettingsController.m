@@ -50,7 +50,7 @@ typedef NS_ENUM(NSInteger, WGCheckRow) { WGCheckCountry, WGCheckConnection, WGCh
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.title = SGL(@"settings.wireguard.title", @"In-app WireGuard / Proxy");
+    self.title = SGL(@"settings.main.wireguard.title", @"WireGuard & proxy");
     self.checks = [NSMutableDictionary dictionary];
     self.enabledSwitch = [UISwitch new];
     self.enabledSwitch.onTintColor = SGGreen();

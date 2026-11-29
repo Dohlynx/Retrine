@@ -270,6 +270,7 @@
 "settings.artist.hide.videos.subtitle" = "In the Music list, and in the Video tab";
 "settings.artist.hide.videos.title" = "Videos";
 "settings.artist.hide_in_header.header" = "Hide in the header";
+"settings.artist.hide_on_page.footer" = "Videos and the tabs start hidden; switch one off to show it. The rest start shown.";
 "settings.artist.hide_on_page.header" = "Hide on an artist's page";
 "settings.artist.hide_on_page.note" = "Works only with Spotify in English.";
 "settings.artist.listeners_in_about.subtitle" = "Spotify’s About shows the count. Hide About to keep it under the artist’s name.";
@@ -3629,7 +3630,6 @@
 "settings.wireguard.state_unsupported" = "Requires iOS 17 or later";
 "settings.wireguard.state_waiting" = "Waiting for Keychain (unlock the device)";
 "settings.wireguard.status" = "Status";
-"settings.wireguard.title" = "In-app WireGuard / Proxy";
 "settings.wireguard.turn_off" = "Turn off in-app VPN";
 "settings.wireguard.unsupported_title" = "Not supported";
 "settings.wireguard.username" = "User name";

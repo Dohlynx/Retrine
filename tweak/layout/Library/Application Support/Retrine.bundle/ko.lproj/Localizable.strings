@@ -378,6 +378,7 @@
 "settings.artist.hide.videos.subtitle" = "음악 목록 및 비디오 탭에서 숨김";
 "settings.artist.hide.videos.title" = "비디오";
 "settings.artist.hide_in_header.header" = "헤더에서 숨기기";
+"settings.artist.hide_on_page.footer" = "비디오와 탭은 처음부터 숨겨져 있으며, 스위치를 끄면 다시 표시됩니다. 나머지는 처음에 표시됩니다.";
 "settings.artist.hide_on_page.header" = "아티스트 페이지에서 숨기기";
 "settings.artist.hide_on_page.note" = "Spotify가 영어로 설정되어 있을 때만 작동합니다.";
 "settings.artist.listeners_in_about.subtitle" = "월별 리스너 수는 Spotify의 정보 섹션에 표시됩니다. 정보 섹션을 숨기면 아티스트 이름 아래에 그대로 표시됩니다.";
@@ -3554,7 +3555,6 @@
 "settings.wireguard.state_unsupported" = "iOS 17 이상 필요";
 "settings.wireguard.state_waiting" = "키체인 대기 중 (기기 잠금을 해제하세요)";
 "settings.wireguard.status" = "상태";
-"settings.wireguard.title" = "앱 내부 WireGuard 및 프록시";
 "settings.wireguard.turn_off" = "앱 내부 VPN 끄기";
 "settings.wireguard.unsupported_title" = "지원되지 않음";
 "settings.wireguard.username" = "사용자 이름";

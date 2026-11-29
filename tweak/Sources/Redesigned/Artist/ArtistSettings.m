@@ -236,6 +236,7 @@ UIViewController *SGRArtistSettingsPage(void) {
         SGNotedSection(SGL(@"settings.artist.play.header", @"Play"), play,
                        SGL(@"settings.artist.cut_out_play.footer", @"The triangle is cut out of the button.")),
         SGSection(SGL(@"settings.artist.header.header", @"Header"), header),
-        SGSection(SGL(@"settings.artist.hide_on_page.header", @"Hide on an artist's page"), hide),
+        SGNotedSection(SGL(@"settings.artist.hide_on_page.header", @"Hide on an artist's page"), hide,
+                       SGL(@"settings.artist.hide_on_page.footer", @"Videos and the tabs start hidden; switch one off to show it. The rest start shown.")),
     ]);
 }

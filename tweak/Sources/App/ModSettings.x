@@ -126,6 +126,32 @@ static NSArray *canonicalPlace(NSArray *place) {
     return prefix ? [prefix arrayByAddingObjectsFromArray:[place subarrayWithRange:NSMakeRange(1, place.count - 1)]] : place;
 }
 
+#if SG_WIREGUARD
+// The WireGuard page draws its own table, so the search is given its settings by name; a result opens the page.
+@interface SGWGSettingsController (Search) <SGSettingsSearchPages>
+@end
+
+@implementation SGWGSettingsController (Search)
+- (NSArray<SGModRow *> *)sg_searchPageRows {
+    NSArray<NSArray<NSString *> *> *named = @[
+        @[SGL(@"settings.wireguard.enable", @"Use this connection in the app"), @"wireguard.enable"],
+        @[SGL(@"settings.wireguard.section_server", @"Proxy server"), @"wireguard.server"],
+        @[SGL(@"settings.wireguard.import_file", @"Import .conf file"), @"wireguard.profile"],
+        @[SGL(@"settings.wireguard.lyrics", @"Lyrics requests"), @"wireguard.lyrics"],
+        @[SGL(@"settings.wireguard.check_country", @"Check country and exit IP"), @"wireguard.country"],
+        @[SGL(@"settings.wireguard.check_copy", @"Copy diagnostics"), @"wireguard.diagnostics"],
+    ];
+    NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
+    for (NSArray<NSString *> *entry in named) {
+        SGModRow *row = [SGModRow new];
+        row.title = entry[0];
+        [rows addObject:SGSearchIdentified(row, entry[1])];
+    }
+    return rows;
+}
+@end
+#endif
+
 static UIViewController *modSettingsPage(void) {
     // Opening the page is the only thing that asks; the cache keeps it to once every six hours.
     SGCheckForUpdate(NO);
@@ -273,13 +299,19 @@ static UIViewController *modSettingsPage(void) {
                             namedFor(@"mod"),
                             SGL(@"settings.search.mod.keywords", @"about version update export import backup diagnostics"));
     mod.value = ^NSString *{ return @(SG_VERSION); };
+    SGModRow *flags = foundBy(pageRow(SGL(@"settings.main.all_flags.title", @"All flags"), @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
+                              namedFor(@"allflags"),
+                              SGL(@"settings.search.all_flags.keywords", @"remote config feature flags overrides"));
+    flags.value = ^NSString *{
+        NSUInteger forced = 0;
+        for (NSString *key in NSUserDefaults.standardUserDefaults.dictionaryRepresentation) forced += [key hasPrefix:SGFlagOverridePrefix];
+        return forced ? @(forced).stringValue : nil;
+    };
     [sections addObject:SGSection(SGL(@"settings.main.advanced.header", @"Advanced & about"), @[
             foundBy(pageRow(SGL(@"settings.main.labs.title", @"Labs"), @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
                     namedFor(@"labs"),
                     SGL(@"settings.search.labs.keywords", @"experimental experiments flags")),
-            foundBy(pageRow(SGL(@"settings.main.all_flags.title", @"All flags"), @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
-                    namedFor(@"allflags"),
-                    SGL(@"settings.search.all_flags.keywords", @"remote config feature flags overrides")),
+            flags,
             mod,
     ])];
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Retrine" intro:nil sections:sections footer:nil];
