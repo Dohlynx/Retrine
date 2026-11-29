@@ -1,6 +1,7 @@
 // Run the production installer against dyld and hooker boundaries, without patching host code.
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
+#import <mach/mach.h>
 #import <mach-o/dyld.h>
 #import <mach-o/getsect.h>
 #import <mach-o/loader.h>
@@ -77,6 +78,15 @@ static uint8_t *fakeSegment(const struct mach_header_64 *header, const char *nam
 - (NSString *)bundlePath { return bundlePath ?: NSBundle.mainBundle.bundlePath; }
 - (NSDictionary *)infoDictionary { return NSBundle.mainBundle.infoDictionary; }
 @end
+// Exercise a protection refusal without writing to an inaccessible page in the test.
+static BOOL refuseProtection;
+static NSUInteger protectionAttempts;
+static kern_return_t checkProtect(vm_map_t task, vm_address_t address, vm_size_t size, boolean_t maximum, vm_prot_t protection) {
+    protectionAttempts++;
+    if (refuseProtection) return KERN_PROTECTION_FAILURE;
+    return vm_protect(task, address, size, maximum, protection);
+}
+#define vm_protect checkProtect
 #define NSBundle RebindBundle
 #define dlopen fakeOpen
 #define dlsym fakeSymbol
@@ -87,9 +97,75 @@ static uint8_t *fakeSegment(const struct mach_header_64 *header, const char *nam
 #define getsegmentdata fakeSegment
 #import "../../tweak/Sources/Core/SGRebind.m"
 
+// A chained __got has no name in the indirect symbol table. Only the resolved export in
+// an explicitly stripped slot may be selected, and the old name-only installer stays inert.
+static void checkStrippedImport(void) {
+    typedef struct {
+        struct mach_header_64 header;
+        struct segment_command_64 linkedit, data;
+        struct section_64 got;
+        struct symtab_command symbols;
+        struct dysymtab_command dysym;
+        uint32_t indices[3];
+        void *pointers[3];
+    } Image;
+    vm_address_t page = 0;
+    HARNESS_CHECK(vm_allocate(mach_task_self(), &page, vm_page_size, VM_FLAGS_ANYWHERE) == KERN_SUCCESS);
+    Image *image = (Image *)page;
+    image->header.ncmds = 4;
+    image->header.cputype = CPU_TYPE_ARM64;
+    image->header.cpusubtype = CPU_SUBTYPE_ARM64_ALL;
+    image->linkedit = (struct segment_command_64){.cmd=LC_SEGMENT_64, .cmdsize=sizeof(image->linkedit), .segname=SEG_LINKEDIT};
+    image->data = (struct segment_command_64){.cmd=LC_SEGMENT_64, .cmdsize=sizeof(image->data)+sizeof(image->got),
+        .segname=SEG_DATA, .nsects=1};
+    image->got = (struct section_64){.sectname="__got", .flags=S_NON_LAZY_SYMBOL_POINTERS,
+        .addr=offsetof(Image,pointers), .size=sizeof(image->pointers)};
+    image->symbols = (struct symtab_command){.cmd=LC_SYMTAB,.cmdsize=sizeof(image->symbols)};
+    image->dysym = (struct dysymtab_command){.cmd=LC_DYSYMTAB,.cmdsize=sizeof(image->dysym),
+        .indirectsymoff=offsetof(Image,indices),.nindirectsyms=3};
+    image->indices[0] = image->indices[1] = INDIRECT_SYMBOL_LOCAL | INDIRECT_SYMBOL_ABS;
+    image->indices[2] = INDIRECT_SYMBOL_LOCAL;
+    image->pointers[0] = image->pointers[2] = targetStart;
+    image->pointers[1] = targetStop;
+    void *previous = NULL;
+    HARNESS_CHECK(!rebindImage(&image->header, page, "icon", replacement, &previous, NULL, NULL));
+    image->header.cpusubtype = CPU_SUBTYPE_ARM64E;
+    HARNESS_CHECK(!rebindImage(&image->header, page, "icon", replacement, &previous, NULL, targetStart));
+    image->header.cpusubtype = CPU_SUBTYPE_ARM64_ALL;
+    strcpy(image->got.sectname, "__auth_got");
+    HARNESS_CHECK(!rebindImage(&image->header, page, "icon", replacement, &previous, NULL, targetStart));
+    strcpy(image->got.sectname, "__got");
+    strcpy(image->data.segname, "__AUTH_CONST");
+    HARNESS_CHECK(!rebindImage(&image->header, page, "icon", replacement, &previous, NULL, targetStart));
+    strcpy(image->data.segname, "__DATA_CONST");
+    // An unresolved chained bind must never be read as the call-through or written over.
+    image->pointers[0] = (void *)(UINT64_C(1) << 63 | 17);
+    HARNESS_CHECK(!rebindImage(&image->header, page, "icon", replacement, &previous, NULL, targetStart));
+    HARNESS_CHECK(!previous && !protectionAttempts);
+    image->pointers[0] = targetStart;
+    refuseProtection = YES;
+    HARNESS_CHECK(!rebindImage(&image->header, page, "icon", replacement, &previous, NULL, targetStart));
+    HARNESS_CHECK(!previous && image->pointers[0] == targetStart && protectionAttempts > 0);
+    refuseProtection = NO;
+    HARNESS_CHECK(rebindImage(&image->header, page, "icon", replacement, &previous, NULL, targetStart));
+    HARNESS_CHECK(previous == targetStart && image->pointers[0] == replacement);
+    HARNESS_CHECK(image->pointers[1] == targetStop && image->pointers[2] == targetStart);
+    vm_address_t region = page;
+    vm_size_t length = 0;
+    vm_region_basic_info_data_64_t info;
+    mach_msg_type_number_t infoCount = VM_REGION_BASIC_INFO_COUNT_64;
+    mach_port_t object = MACH_PORT_NULL;
+    HARNESS_CHECK(vm_region_64(mach_task_self(), &region, &length, VM_REGION_BASIC_INFO_64,
+                              (vm_region_info_t)&info, &infoCount, &object) == KERN_SUCCESS);
+    if (object != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), object);
+    HARNESS_CHECK(region <= page && page < region + length && info.protection == VM_PROT_READ);
+    HARNESS_CHECK(vm_deallocate(mach_task_self(), page, vm_page_size) == KERN_SUCCESS);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         HARNESS_CHECK(argc == 3);
+        checkStrippedImport();
         NSString *kind = @(argv[1]);
         refused = atoi(argv[2]);
         BOOL alias = [kind isEqualToString:@"bundle-alias"];

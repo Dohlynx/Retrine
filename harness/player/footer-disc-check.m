@@ -22,16 +22,20 @@
 #pragma mark - what the footer reaches outside the file
 
 static BOOL sg_contrast, sg_lyricsOpen, sg_musicIcons = YES;
+#ifndef SGR_PLAYER_ACCENT_CHECK
 static int checked, failed;
+#endif
 
 BOOL UIAccessibilityDarkerSystemColorsEnabled(void) { return sg_contrast; }
 BOOL UIAccessibilityIsReduceMotionEnabled(void) { return YES; }
 
+#ifndef SGR_PLAYER_ACCENT_CHECK
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return [key isEqualToString:SGRKeyPlayerMusicIcons] ? sg_musicIcons : NO; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 void SGRequireClasses(NSArray<NSString *> *names) {}
+#endif
 NSString *SGL(NSString *key, NSString *english) { return english; }
 
 // The backdrop's reading: none, so the inks are the plain whites they are with no reading.
@@ -48,14 +52,18 @@ BOOL SGRPlayerQueueShown(void) { return NO; }
 void SGRPlayerToggleLyrics(void) {}
 void SGRPlayerWatchLook(UIView *host) {}
 // The row's other parts, which only the footer unit's layout pass (not run here) reaches.
+#ifndef SGR_PLAYER_ACCENT_CHECK
 UIColor *SGRAccentColor(void) { return nil; }
 void SGForEachView(UIView *view, void (^fn)(UIView *)) {}
 BOOL SGIsRow(UIView *view) { return NO; }
 UIView *SGFindRemembered(UIView *root, const void *key, BOOL (^match)(UIView *view)) { return nil; }
 BOOL SGLogFirst(NSMutableSet<NSString *> *__strong *logged, NSString *key) { return NO; }
+#endif
 void SGRPressGlyph(UIView *control, UIView *glyph, UIView *platterHost, CGFloat diameter, SGRPressOptions options) {}
 void SGRVanish(UIView *view) {}
+#ifndef SGR_PLAYER_ACCENT_CHECK
 BOOL SGRObserveImage(UIImageView *view, void (^changed)(UIImageView *view)) { return NO; }
+#endif
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cacheKey) { return nil; }
 void SGRPlayerStackWithoutVolume(UIView *player, BOOL without) {}
 BOOL SGRPlayerTwoColumns(void) { return NO; }
@@ -64,9 +72,13 @@ SGRPlayerQueueStyleKind SGRPlayerQueueStyle(void) { return (SGRPlayerQueueStyleK
 void SGRPlayerToggleQueuePage(void) {}
 BOOL SGRPlayerVolumeOn(void) { return NO; }
 BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat margin, BOOL rhythm) { return NO; }
+#ifndef SGR_PLAYER_ACCENT_CHECK
 void SGRPlayerPaintCover(UIView *stack) {}
 BOOL SGRPlayerAccentLike(UIColor *color) { return NO; }
+UIImage *SGRAccentTintedImage(UIImage *image, UIColor *override) { return image; }
+SGRAccentToken *SGRAccentImageSource(UIImage *image) { return nil; }
 UIColor *SGRPlayerImageInk(UIImage *image) { return nil; }
+#endif
 void SGRPlayerShowQueue(UIView *from) {}
 
 #pragma mark - Spotify's glyph view, a stand-in
@@ -138,6 +150,7 @@ static int sg_encoreRenders;
 @implementation _TtC20NowPlaying_ModesImpl18FooterElementsUnit
 @end
 
+#ifndef SGR_PLAYER_ACCENT_CHECK
 #pragma mark - pixels
 
 static const CGFloat kScale = 2;
@@ -616,3 +629,4 @@ static void runChecks(UIWindow *window) {
 int main(int argc, char **argv) {
     @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(FooterDiscApp.class)); }
 }
+#endif

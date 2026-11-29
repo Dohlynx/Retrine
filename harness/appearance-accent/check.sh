@@ -65,11 +65,13 @@ case "${1:-all}" in
     *) "$CHECK/Contents/MacOS/check"; "$CHECK/Contents/MacOS/check" stock ;;
 esac
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "${PLAYER_ACCENT:-$SRC/Redesigned/Player/PlayerCoverAccent.x}" > "$OUT/PlayerCoverAccent.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Player/PlayerFooter.x" > "$OUT/PlayerFooter.m"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -g -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Kit" -I"$SRC/Redesigned/Player" \
+    -I"$OUT" -DSGR_PLAYER_ACCENT_CHECK "$HERE/../player/footer-disc-check.m" "$SRC/Redesigned/Kit/SGRGlyph.m" \
     "$HERE/player-check.m" "$SRC/Redesigned/Kit/SGRAccentContext.m" "$OUT/SGRAccent.m" "$OUT/PlayerCoverAccent.m" \
     "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLog.m" \
-    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -o "$OUT/Player.app/Contents/MacOS/player-check"
+    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -framework Symbols -o "$OUT/Player.app/Contents/MacOS/player-check"
 codesign -f -s - "$PLAYER"
 "$PLAYER/Contents/MacOS/player-check" stock
 [ "${1:-all}" = provenance ] && exit 0

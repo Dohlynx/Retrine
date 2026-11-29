@@ -15,6 +15,11 @@
 // `original` receives what the first slot held, which is what the replacement calls on.
 BOOL SGRebindImport(const char *symbol, void *replacement, void **original);
 
+// Some chained fixups have no indirect-symbol name. Opt in only for an exported function:
+// a plain arm64 __got slot must already hold the exact address dyld resolved for that export.
+// Images using the arm64e ABI and authenticated sections are left to dyld.
+BOOL SGRebindResolvedImport(const char *symbol, void *replacement, void **original);
+
 struct mach_header_64;
 typedef struct {
     BOOL inspected;

@@ -204,6 +204,17 @@ void SGRPlayerSetCoverAccent(UIColor *cover) {
     SGRPlayerPaintCover(sg_stack);
 }
 
+// Connect and reused controls can receive an image after their last layout. Apply a new
+// owned assignment immediately. The cover image assigned by paintImageView is already final.
+%hook UIImageView
+- (void)setImage:(UIImage *)image {
+    %orig;
+    if (sg_cover >= 0 && sg_stack && SGRAccentImageSource(image)
+        && image != objc_getAssociatedObject(self, &kTintedKey) && [self isDescendantOfView:sg_stack])
+        paintImageView(self);
+}
+%end
+
 // A button in the player's stack laid out: Spotify hands it a new state's icon or animation this way.
 %hook UIButton
 - (void)layoutSubviews {

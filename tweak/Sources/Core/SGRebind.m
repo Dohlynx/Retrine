@@ -97,8 +97,12 @@ static BOOL writeSlot(void **slot, void *value, BOOL readOnly) {
 }
 
 static BOOL rebindImage(const struct mach_header_64 *header, intptr_t slide,
-                        const char *symbol, void *replacement, void **original, SGImportSlots *stats) {
+                        const char *symbol, void *replacement, void **original, SGImportSlots *stats, void *resolved) {
     if (!header) return NO;
+    // A resolved address alone says nothing about an arm64e slot's authentication schema.
+    // The three IPA executables that import Encore all use the plain arm64 ABI.
+    if (resolved && (header->cputype != CPU_TYPE_ARM64 ||
+                     (header->cpusubtype & ~CPU_SUBTYPE_MASK) != CPU_SUBTYPE_ARM64_ALL)) return NO;
 
     const struct segment_command_64 *linkedit = NULL;
     const struct symtab_command *symtab = NULL;
@@ -132,7 +136,7 @@ static BOOL rebindImage(const struct mach_header_64 *header, intptr_t slide,
             break;
         }
     }
-    if (wanted == UINT32_MAX) return NO;
+    if (wanted == UINT32_MAX && !resolved) return NO;
 
     BOOL rebound = NO, unbound = NO;
     command = (const struct load_command *)(header + 1);
@@ -144,11 +148,17 @@ static BOOL rebindImage(const struct mach_header_64 *header, intptr_t slide,
         for (uint32_t s = 0; s < segment->nsects; s++, section++) {
             uint32_t type = section->flags & SECTION_TYPE;
             if (type != S_NON_LAZY_SYMBOL_POINTERS && type != S_LAZY_SYMBOL_POINTERS) continue;
+            if (resolved && (type != S_NON_LAZY_SYMBOL_POINTERS || strcmp(section->sectname, "__got") != 0 ||
+                             (strcmp(segment->segname, SEG_DATA) != 0 && strcmp(segment->segname, "__DATA_CONST") != 0))) continue;
             void **slots = (void **)((uintptr_t)slide + section->addr);
             uint64_t count = section->size / sizeof(void *);
             for (uint64_t k = 0; k < count; k++) {
                 uint64_t entry = (uint64_t)section->reserved1 + k;
-                if (entry >= dysymtab->nindirectsyms || indirect[entry] != wanted) continue;
+                if (entry >= dysymtab->nindirectsyms) continue;
+                uint32_t index = indirect[entry];
+                BOOL named = wanted != UINT32_MAX && index == wanted;
+                BOOL stripped = resolved && index == (INDIRECT_SYMBOL_LOCAL | INDIRECT_SYMBOL_ABS);
+                if ((!named && !stripped) || (resolved && slots[k] != resolved)) continue;
                 if (stats) stats->expected++;
                 if (importChainContains(slots[k], replacement)) {
                     if (stats) stats->installed++;
@@ -185,16 +195,33 @@ BOOL SGRebindImport(const char *symbol, void *replacement, void **original) {
     os_unfair_lock_lock(&importLock);
     intptr_t slide = 0;
     const struct mach_header_64 *header = spotifyImage(&slide);
-    BOOL rebound = rebindImage(header, slide, symbol, replacement, original, NULL);
+    BOOL rebound = rebindImage(header, slide, symbol, replacement, original, NULL, NULL);
     os_unfair_lock_unlock(&importLock);
     return rebound;
+}
+
+BOOL SGRebindResolvedImport(const char *symbol, void *replacement, void **original) {
+#if __has_feature(ptrauth_calls)
+    // This installer passes plain arm64 function addresses, including its call-through.
+    return NO;
+#else
+    void *resolved = dlsym(RTLD_DEFAULT, symbol);
+    if (!resolved) return NO;
+    os_unfair_lock_lock(&importLock);
+    intptr_t slide = 0;
+    const struct mach_header_64 *header = spotifyImage(&slide);
+    SGImportSlots slots = {0};
+    BOOL rebound = rebindImage(header, slide, symbol, replacement, original, &slots, resolved);
+    os_unfair_lock_unlock(&importLock);
+    return rebound;
+#endif
 }
 
 SGImportSlots SGRebindImageImport(const struct mach_header_64 *header, intptr_t slide,
                                  const char *symbol, void *replacement, void **original) {
     os_unfair_lock_lock(&importLock);
     SGImportSlots slots = {0};
-    rebindImage(header, slide, symbol, replacement, original, &slots);
+    rebindImage(header, slide, symbol, replacement, original, &slots, NULL);
     os_unfair_lock_unlock(&importLock);
     return slots;
 }

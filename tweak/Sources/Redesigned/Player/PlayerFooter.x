@@ -557,24 +557,20 @@ static SGRGlyphView *standIn(UIView *drawn, NSString *symbol) {
 // The color Spotify drew its glyph in (SGRPlayerImageInk, kept on the image, so an image Spotify hands over again costs
 // a lookup). One drawn from the tint answers the tint.
 static UIColor *inkOf(UIImageView *view, UIImage *image) {
-    if (image.isSymbolImage || image.renderingMode == UIImageRenderingModeAlwaysTemplate) return view.tintColor;
+    if (image.renderingMode == UIImageRenderingModeAlwaysTemplate || (image.isSymbolImage && image.renderingMode == UIImageRenderingModeAutomatic)) return view.tintColor;
     return SGRPlayerImageInk(image) ?: SGRPrimary();
 }
 
-// A lit glyph as a bitmap in its color, the way Spotify draws its own: Follow the cover finds lit controls by their
-// pixels, and a symbol image has none to read. The symbol's alignment insets are kept, so it sits where it did.
-// Drawn in the glyph's traits (Bold Text, contrast), as its template image is.
-static UIImage *litImage(SGRGlyphView *glyph, UIImage *symbol, UIColor *color) {
-    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat formatForTraitCollection:glyph.traitCollection];
-    format.scale = symbol.scale;
-    UIImage *tinted = [symbol imageWithTintColor:color renderingMode:UIImageRenderingModeAlwaysOriginal];
-    __block UIImage *bitmap;
-    [glyph.traitCollection performAsCurrentTraitCollection:^{
-        bitmap = [[[UIGraphicsImageRenderer alloc] initWithSize:symbol.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-            [tinted drawAtPoint:CGPointZero];
-        }];
-    }];
-    return [bitmap imageWithAlignmentRectInsets:symbol.alignmentRectInsets];
+// UIKit's complete tint keeps the symbol as the base and records a token if the input owns one.
+static void setStandInInk(SGRGlyphView *glyph, UIColor *lit) {
+    UIImage *symbol = [UIImage systemImageNamed:glyph.symbol withConfiguration:glyph.preferredSymbolConfiguration];
+    if (lit) {
+        glyph.image = [symbol imageWithTintColor:lit renderingMode:UIImageRenderingModeAlwaysOriginal];
+        SGRPlayerPaintCover(glyph);
+    } else {
+        glyph.tintColor = footerRest(glyph);
+        glyph.image = symbol;
+    }
 }
 
 // Spotify's new Connect glyph: its color onto the stand-in, drawn into the stand-in's image so Follow the cover
@@ -584,17 +580,17 @@ static void takeConnectImage(UIImageView *drawn) {
     UIImage *clear = objc_getAssociatedObject(drawn, &kClearKey);
     SGRGlyphView *glyph = shownStandIn(drawn);
     // Whatever Spotify sets while the stand-in shows, nil or an image with no bitmap included, is what goes back when the
-    // Music app's glyphs are switched off; only the clear image set here is not Spotify's. One with no bitmap has no color
-    // to read and stays drawn as Spotify set it.
+    // Music app's glyphs are switched off. The clear placeholder must never replace that record.
     if (!glyph || (clear && image == clear)) return;
     objc_setAssociatedObject(drawn, &kSpotifyImageKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (!image.CGImage) return;
-    UIImage *symbol = [UIImage systemImageNamed:glyph.symbol withConfiguration:glyph.preferredSymbolConfiguration];
-    UIColor *ink = inkOf(drawn, image);
-    BOOL lit = SGRPlayerAccentLike(ink);
-    glyph.image = lit ? litImage(glyph, symbol, ink) : symbol;
-    // Spotify hands the new image over with no layout pass, so Follow the cover is told here, or a lit glyph keeps the accent.
-    if (lit) SGRPlayerPaintCover(glyph);
+    UIColor *token = SGRAccentImageSource(image).color;
+    if (!image || (!image.isSymbolImage && !image.CGImage && !token) || CGRectIsEmpty((CGRect){.size = image.size})) {
+        // Leave an unsupported image to Spotify. An empty assignment clears both glyphs.
+        glyph.image = nil;
+        return;
+    }
+    UIColor *ink = token ?: inkOf(drawn, image);
+    setStandInInk(glyph, SGRPlayerAccentLike(ink) ? ink : nil);
     if (!clear || !CGSizeEqualToSize(clear.size, image.size) || clear.scale != image.scale) {
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
         format.scale = image.scale;
@@ -615,7 +611,8 @@ static void standInForConnect(UIImageView *drawn) {
         [glyph removeFromSuperview];
         // Recorded on every image Spotify set since the stand-in went in, the first included (takeConnectImage below).
         UIImage *spotify = objc_getAssociatedObject(drawn, &kSpotifyImageKey);
-        if (drawn.image != spotify) drawn.image = spotify;
+        // The stored image was outside the view tree during any intervening accent changes.
+        if (drawn.image != spotify) drawn.image = SGRAccentTintedImage(spotify, nil);
         return;
     }
     BOOL made = objc_getAssociatedObject(drawn, &kStandInKey) != nil;
@@ -628,13 +625,8 @@ static void standInForConnect(UIImageView *drawn) {
 static void tintQueueStandIn(SPTEncoreIconView *icon) {
     SGRGlyphView *glyph = shownStandIn(icon);
     if (!glyph) return;
-    // Lit by Spotify's own state, not by a color a cover could make look gray. Lit, it is drawn in the color, as Connect
-    // is, so Follow the cover finds it by its pixels and repaints it.
     UIColor *active = objc_getAssociatedObject(icon, &kQueueActiveColorKey);
-    UIImage *symbol = [UIImage systemImageNamed:glyph.symbol withConfiguration:glyph.preferredSymbolConfiguration];
-    BOOL lit = icon.isActive && active;
-    glyph.image = lit ? litImage(glyph, symbol, active) : symbol;
-    if (lit) SGRPlayerPaintCover(glyph);
+    setStandInInk(glyph, icon.isActive ? active : nil);
 }
 
 static void standInForQueue(SPTEncoreIconView *icon) {

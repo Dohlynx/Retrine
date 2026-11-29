@@ -2529,7 +2529,10 @@ transition ends, a cancelled interactive pop included. The preset and color rows
 temporary color. What is drawn in the accent is a token (SGRAccentToken, Kit/SGRAccent.x) that keeps its alpha, its shade
 and Spotify's own green, so an image, a background or a shape layer is recolored by what it was made from and never by a
 similar hue, a running animation is never replaced (only a newer submission takes the color), and Picked or Spotify's
-green puts the originals back; Follow the cover paints on the same tokens (PlayerCoverAccent.x). The token hooks are
+green puts the originals back; Follow the cover paints on the same tokens (PlayerCoverAccent.x). Encore's Objective-C
+image factories and the Swift icon factory imported by Spotify supply the foreground token. A glyph on a clear
+background takes its tint from an opaque mask, with alpha applied once. Connect and Queue carry the same source
+onto their Music app symbols. The token hooks are
 installed only when a launch starts with an accent other than Spotify's green or with Follow the cover on (read at
 launch like the accent, so turning it on needs a relaunch too); while installed they keep recording
 tokens even when the user switches back to Spotify's green, so the accent can return live. A launch with Spotify's

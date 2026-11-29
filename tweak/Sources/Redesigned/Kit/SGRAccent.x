@@ -1,6 +1,7 @@
 // The Kit owns accent provenance and global repaint. Only Spotify's brand inputs become tokens;
 // their resolved RGB is never used to infer ownership of other content.
 #import "Core/SGCore.h"
+#import "Core/SGRebind.h"
 #import "SGRAccent.h"
 
 static const uint32_t kGreens[] = {0x1ED760, 0x1DB954};
@@ -131,8 +132,48 @@ UIImage *SGRAccentTintedImage(UIImage *image, UIColor *override) {
     UIImage *base = objc_getAssociatedObject(image, &imageBaseKey);
     if (!source || !base) return image;
     UIColor *ink = override ? [override colorWithAlphaComponent:source.alpha] : source.color;
-    return [base imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
+    UIImage *tinted = [base imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
+    // The footer can replace a stock glyph after the cover painter has already reached it.
+    return override ? markImage(tinted, source, base) : tinted;
 }
+
+// Encore caches by icon, dimensions and colors. Ask it for an opaque white foreground on
+// clear, then tint a private wrapper of that mask. The cache never sees the owned result,
+// and its antialias coverage never contains the token's (possibly fractional) alpha.
+static BOOL ownsEncoreGlyph(BOOL hasIcon, UIColor *foreground, UIColor *background) {
+    return hasIcon && SGRAccentIsToken(foreground) && (!background || CGColorGetAlpha(background.CGColor) == 0);
+}
+static UIImage *tintEncoreMask(UIImage *mask, UIColor *foreground) {
+    UIImage *base = mask.CGImage
+        ? [[UIImage alloc] initWithCGImage:mask.CGImage scale:mask.scale orientation:mask.imageOrientation] : mask;
+    return [base imageWithTintColor:foreground renderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
+// Spotify also calls this Swift overload directly. In all three supported arm64 IPAs the
+// optional icon, glyph-size byte and borrowed UIColor references are x0...x3, sizes and
+// offset are d0...d5, and the Swift result is retained. Keep the metatype in swiftself.
+#if (!TARGET_OS_SIMULATOR && !TARGET_OS_MACCATALYST) || defined(SGR_PLAYER_ACCENT_CHECK)
+typedef void *EncoreImageFactory(void *icon, CGSize iconSize, CGSize imageSize, uint8_t glyphSize,
+                                void *foreground, void *background, CGPoint offset,
+                                void * __attribute__((swift_context)) metatype) __attribute__((swiftcall));
+static EncoreImageFactory *originalEncoreImage;
+static EncoreImageFactory accentEncoreImage;
+static void * __attribute__((swiftcall)) accentEncoreImage(void *icon, CGSize iconSize, CGSize imageSize, uint8_t glyphSize,
+        void *foreground, void *background, CGPoint offset, void * __attribute__((swift_context)) metatype) {
+    UIColor *color = (__bridge UIColor *)foreground;
+    if (!ownsEncoreGlyph(icon != NULL, color, (__bridge UIColor *)background))
+        return originalEncoreImage(icon, iconSize, imageSize, glyphSize, foreground, background, offset, metatype);
+    UIImage *mask = CFBridgingRelease(originalEncoreImage(icon, iconSize, imageSize, glyphSize,
+        (__bridge void *)UIColor.whiteColor, background, offset, metatype));
+    return (__bridge_retained void *)tintEncoreMask(mask, color);
+}
+static void installEncoreImport(void) {
+    const char *symbol = "$sSo7UIImageC14Encore_CoreKitE5image4icon0F4Size0eG005glyphG05color15backgroundColor6offset"
+                         "AB0B10Foundation0B0O4IconCSg_So6CGSizeVAsP05GlyphG0OSgSo7UIColorCAXSo7CGPointVtFZ";
+    if (!SGRebindResolvedImport(symbol, (void *)accentEncoreImage, (void **)&originalEncoreImage))
+        SGLog(@"redesign accent: Encore's Swift icon import was not installed");
+}
+#endif
 
 static void refreshPaint(void) {
     [CATransaction begin];
@@ -223,6 +264,38 @@ static void refreshPaint(void) {
 - (void)setTextColor:(UIColor *)color {
     %orig;
     if (SGRAccentIsToken(color)) track(self);
+}
+%end
+%end
+%group SGREncoreImages
+%hook UIImage
++ (UIImage *)encore_imageForIcon:(id)icon size:(CGSize)size color:(UIColor *)color {
+    if (!ownsEncoreGlyph(icon != nil, color, nil)) return %orig;
+    return tintEncoreMask(%orig(icon, size, UIColor.whiteColor), color);
+}
++ (UIImage *)encore_imageForIcon:(id)icon size:(CGSize)size color:(UIColor *)color backgroundColor:(UIColor *)background {
+    if (!ownsEncoreGlyph(icon != nil, color, background)) return %orig;
+    return tintEncoreMask(%orig(icon, size, UIColor.whiteColor, background), color);
+}
++ (UIImage *)encore_imageForIcon:(id)icon size:(CGSize)size glyphSize:(NSInteger)glyphSize color:(UIColor *)color backgroundColor:(UIColor *)background {
+    if (!ownsEncoreGlyph(icon != nil, color, background)) return %orig;
+    return tintEncoreMask(%orig(icon, size, glyphSize, UIColor.whiteColor, background), color);
+}
++ (UIImage *)encore_imageForIcon:(id)icon iconSize:(CGSize)iconSize imageSize:(CGSize)imageSize color:(UIColor *)color {
+    if (!ownsEncoreGlyph(icon != nil, color, nil)) return %orig;
+    return tintEncoreMask(%orig(icon, iconSize, imageSize, UIColor.whiteColor), color);
+}
++ (UIImage *)encore_imageForIcon:(id)icon iconSize:(CGSize)iconSize imageSize:(CGSize)imageSize color:(UIColor *)color backgroundColor:(UIColor *)background {
+    if (!ownsEncoreGlyph(icon != nil, color, background)) return %orig;
+    return tintEncoreMask(%orig(icon, iconSize, imageSize, UIColor.whiteColor, background), color);
+}
++ (UIImage *)encore_imageForIcon:(id)icon iconSize:(CGSize)iconSize imageSize:(CGSize)imageSize color:(UIColor *)color backgroundColor:(UIColor *)background offset:(CGPoint)offset {
+    if (!ownsEncoreGlyph(icon != nil, color, background)) return %orig;
+    return tintEncoreMask(%orig(icon, iconSize, imageSize, UIColor.whiteColor, background, offset), color);
+}
++ (UIImage *)encore_imageForIcon:(id)icon iconSize:(CGSize)iconSize imageSize:(CGSize)imageSize glyphSize:(NSInteger)glyphSize color:(UIColor *)color backgroundColor:(UIColor *)background offset:(CGPoint)offset {
+    if (!ownsEncoreGlyph(icon != nil, color, background)) return %orig;
+    return tintEncoreMask(%orig(icon, iconSize, imageSize, glyphSize, UIColor.whiteColor, background, offset), color);
 }
 %end
 %end
@@ -368,6 +441,10 @@ static void refreshPaint(void) {
     %init(SGRAccentLifecycle);
     if (SGRAccentSubstitutionEnabled() || SGHidden(SGRKeyPlayerFollowsCover)) {
         %init(SGRAccentPaint);
+        if ([UIImage respondsToSelector:@selector(encore_imageForIcon:size:color:)]) { %init(SGREncoreImages); }
+#if (!TARGET_OS_SIMULATOR && !TARGET_OS_MACCATALYST) || defined(SGR_PLAYER_ACCENT_CHECK)
+        installEncoreImport();
+#endif
         %init(SGRTokenDerivation, SGRDerivedColor = object_getClass(SGRAccentTokenColor(1, 1)));
     }
     [NSNotificationCenter.defaultCenter addObserverForName:SGRAccentDidChangeNotification object:nil queue:nil
