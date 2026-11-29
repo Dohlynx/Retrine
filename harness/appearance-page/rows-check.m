@@ -49,7 +49,8 @@ NSInteger SGRAccentRGB(void) { return 0x00FFFF; } // a temporary automatic color
 NSInteger SGRPickedAccentRGB(void) { return SGInt(SGRKeyAccent, SGRDefaultAccent); }
 void SGRAccentPreferencesChanged(void) { SGPrefsChanged(); }
 void SGRefreshExplicitBadges(void) {}
-void SGRRefreshExplicitBadges(void) {}
+static NSUInteger badgeRefreshes;
+void SGRRefreshExplicitBadges(void) { badgeRefreshes++; }
 void SGPickAccent(NSString *title, NSInteger current, NSArray *recent, void (^chosen)(NSInteger)) {}
 void SGRPickAccent(NSString *title, NSInteger current, NSArray *recent, void (^chosen)(NSInteger)) {}
 
@@ -161,9 +162,22 @@ int main(void) {
         mode.chosen(0);
         expect(!SGFlag(SGRKeyAccentAuto, YES), @"Picked disables automatic");
         expect(named(native, @"Accent source") == nil, @"Native has no automatic row");
-        SGModRow *nativeBadge = named(native, @"Hide explicit badge"), *redesignBadge = named(redesign, @"Hide explicit badge");
+        SGModRow *nativeBadge = named(native, @"Hide explicit badge"), *redesignBadge = named(redesign, @"Explicit badge");
         expect([nativeBadge.key isEqualToString:@"spotifyglass.hideExplicit"] && !nativeBadge.defaultOn, @"Native badge key and off default");
-        expect([redesignBadge.key isEqualToString:@"spotifyglass.redesign.hideExplicit"] && !redesignBadge.defaultOn, @"redesign badge key and off default");
+        expect([redesignBadge.searchIdentifier isEqual:SGRKeyExplicitBadgeStyle] &&
+               [redesignBadge.menu isEqual:@[@"Spotify's", @"E", @"19", @"Hidden"]] &&
+               [redesignBadge.value() isEqual:@"Spotify's"], @"four styles, Spotify by default");
+        values[SGRKeyHideExplicit] = @YES;
+        expect([redesignBadge.value() isEqual:@"Hidden"], @"legacy hide still applies");
+        for (NSNumber *invalid in @[@(-2), @4]) {
+            values[SGRKeyExplicitBadgeStyle] = invalid;
+            expect([redesignBadge.value() isEqual:@"Hidden"], @"invalid style falls back to the legacy setting");
+        }
+        for (NSInteger index = 0; index < 4; ++index) {
+            redesignBadge.chosen(index);
+            expect([redesignBadge.value() isEqual:redesignBadge.menu[index]] && [values[SGRKeyHideExplicit] isEqual:@YES] &&
+                   badgeRefreshes == (NSUInteger)index + 1, @"each pick wins over legacy and refreshes once");
+        }
         checkGlassRows();
         checkSavedMark();
         printf("appearance rows: %lu checks passed\n", (unsigned long)checks);

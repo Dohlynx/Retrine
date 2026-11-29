@@ -73,7 +73,9 @@ and 401/renewed-header paths run in `harness/lyrics-sources/state-build.sh`.
 The activity clock drives the production timer handler with virtual time: a seek near a lyric
 boundary, a quiet panel's refresh, an empty player, pause, a closed background card, a refused
 start, renewal and expiry. Player reports, intents and PiP return run between deadlines.
-`build-resend.sh` checks deferred background resend cancellation and the encoded payload budget.
+The badge checks cover live preference changes and same-title transitions between explicit and clean tracks.
+`build-resend.sh` checks deferred background resend cancellation, legacy state decoding, and the
+shipping bridge's badge encoding and payload budget.
 `build-artwork-upgrade.sh` checks that a legacy-only lock-screen motion setting migrates and starts
 at launch without reentering its migration.
 

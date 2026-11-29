@@ -67,7 +67,7 @@ static const CGFloat kBadgeGap = 4;
 // between the text and the count.
 static const CGFloat kCountGap = 2, kCountTextGap = 8;
 
-static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey;
+static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kAgeBadgeKey, kArtistKey, kChangeKey;
 static char kAlbumKey, kMenuKey, kCountKey, kCountChangeKey;
 static NSMutableSet<NSString *> *sg_loggedMenus;
 
@@ -99,9 +99,9 @@ static void applyHairline(UIView *row) {
 
 // What a row's credit change touched, and what each was before, to be put back.
 @interface SGRCreditChange : NSObject
-@property (nonatomic, weak) UIView *subtitle, *badge;
+@property (nonatomic, weak) UIView *subtitle, *badge, *otherBadge;
 @property (nonatomic, weak) UILabel *title;
-@property (nonatomic) CGFloat subtitleAlpha, badgeAlpha;
+@property (nonatomic) CGFloat subtitleAlpha, badgeAlpha, otherBadgeAlpha;
 @property (nonatomic) CGRect titleFrame, narrowFrame;
 @property (nonatomic) CGAffineTransform shift;
 @property (nonatomic, strong) UIImageView *drawnBadge;
@@ -114,6 +114,7 @@ static void applyHairline(UIView *row) {
 @interface SGRDrawnBadge : NSObject
 @property (nonatomic, strong) UIImageView *view;
 @property (nonatomic, weak) UIView *source;
+@property (nonatomic) SGRExplicitBadgeStyle style;
 @property (nonatomic) CGSize size;
 @property (nonatomic) CGFloat alpha;
 @property (nonatomic, strong) UITraitCollection *traits;
@@ -190,14 +191,18 @@ static void dropDrawnBadge(UIView *cell) {
 
 // The row's picture of `badge`: the one it already has while the badge is the same view and looks the same (size,
 // traits, tint, fill, alpha and mask), else a new one drawn now.
-static UIImageView *drawnBadgeFor(UIView *cell, UIView *badge) {
+static UIImageView *drawnBadgeFor(UIView *cell, UIView *badge, SGRExplicitBadgeStyle style) {
     SGRDrawnBadge *kept = objc_getAssociatedObject(cell, &kDrawnKey);
-    if (kept && kept.source == badge && CGSizeEqualToSize(kept.size, badge.bounds.size) && kept.alpha == badge.alpha
+    if (kept && kept.style == style && kept.source == badge && CGSizeEqualToSize(kept.size, badge.bounds.size) && kept.alpha == badge.alpha
         && [kept.traits isEqual:badge.traitCollection] && sameColor(kept.tint, badge.tintColor)
         && sameColor(kept.fill, badge.backgroundColor) && kept.mask == badge.layer.mask) return kept.view;
     dropDrawnBadge(cell);
     kept = [SGRDrawnBadge new];
-    kept.view = [[UIImageView alloc] initWithImage:pictureOf(badge)];
+    kept.style = style;
+    UIImage *image = style == SGRExplicitBadgeSpotify ? pictureOf(badge)
+        : SGRExplicitBadgeImage(style, MIN(badge.bounds.size.width, badge.bounds.size.height), SGRSecondary());
+    kept.view = [[UIImageView alloc] initWithImage:image];
+    kept.view.contentMode = UIViewContentModeScaleAspectFit;
     kept.view.userInteractionEnabled = NO;
     kept.view.isAccessibilityElement = NO;
     kept.source = badge;
@@ -224,6 +229,7 @@ static BOOL restoreCredit(UIView *cell) {
     if (title && !CGRectIsNull(change.narrowFrame) && CGRectEqualToRect(title.frame, change.narrowFrame)) title.frame = change.titleFrame;
     if (change.subtitle.alpha == 0) change.subtitle.alpha = change.subtitleAlpha;
     if (change.badge.alpha == 0) change.badge.alpha = change.badgeAlpha;
+    if (change.otherBadge.alpha == 0) change.otherBadge.alpha = change.otherBadgeAlpha;
     return YES;
 }
 
@@ -335,6 +341,14 @@ void SGRAlbumSetArtist(UIView *view, NSString *artist) {
     if (hidesCredits()) layOutRowsAgain(page);
 }
 
+static UIView *visibleBadge(UIView *row, NSString *identifier, const void *key) {
+    UIView *badge = SGRFindByIdentifier(row, identifier, key);
+    if (CGRectIsEmpty(badge.bounds)) return nil;
+    for (UIView *v = badge; v && v != row; v = v.superview)
+        if (v.hidden || v.alpha <= 0.01) return nil;
+    return badge;
+}
+
 static void applyCredit(UIView *cell, UIView *row, UIView *page) {
     NSString *album = objc_getAssociatedObject(page, &kArtistKey);
     if (!album) return;
@@ -345,8 +359,10 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page) {
     // Mid animation the title's frame is not where it is going.
     if (!CGAffineTransformIsIdentity(title.transform) || title.layer.animationKeys.count) return;
 
-    UIView *badge = SGRFindByIdentifier(row, @"Components.UI.ExplicitIcon", &kBadgeKey);
-    if (badge && (badge.hidden || badge.alpha < 0.01 || CGRectIsEmpty(badge.bounds))) badge = nil;
+    UIView *e = visibleBadge(row, @"Components.UI.ExplicitIcon", &kBadgeKey);
+    UIView *age = visibleBadge(row, @"Components.UI.19andOverIcon", &kAgeBadgeKey);
+    SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
+    UIView *badge = style == SGRExplicitBadgeHidden ? nil : (e ?: age);
     CGRect frame = title.frame;
     CGFloat room = badge ? badge.bounds.size.width + kBadgeGap : 0;
     if (frame.size.width - room < title.font.lineHeight) return;
@@ -380,7 +396,7 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page) {
     title.transform = change.shift;
 
     if (badge) {
-        UIImageView *drawn = drawnBadgeFor(cell, badge);
+        UIImageView *drawn = drawnBadgeFor(cell, badge, style);
         CGSize size = badge.bounds.size;
         CGFloat textWidth = MIN(ceil(text.width), narrowWidth);
         CGFloat x = textAtRight ? narrowWidth - textWidth - kBadgeGap - size.width : textWidth + kBadgeGap;
@@ -392,6 +408,11 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page) {
         change.badge = badge;
         change.badgeAlpha = badge.alpha;
         badge.alpha = 0;
+        if (e && age) {
+            change.otherBadge = age;
+            change.otherBadgeAlpha = age.alpha;
+            age.alpha = 0;
+        }
     }
     objc_setAssociatedObject(cell, &kChangeKey, change, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
@@ -1026,7 +1047,7 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
         UIView *page = SGRAlbumPageOf(note.object);
         if ([morePages() containsObject:page]) layOutRowsAgain(page);
     }];
-    for (NSNotificationName name in @[UIAccessibilityDarkerSystemColorsStatusDidChangeNotification, UIApplicationDidBecomeActiveNotification]) {
+    for (NSNotificationName name in @[SGRExplicitBadgeDidChangeNotification, UIAccessibilityDarkerSystemColorsStatusDidChangeNotification, UIApplicationDidBecomeActiveNotification]) {
         [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             for (UIView *page in morePages().allObjects) layOutRowsAgain(page);
         }];

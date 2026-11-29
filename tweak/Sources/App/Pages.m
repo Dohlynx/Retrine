@@ -134,7 +134,7 @@ UIViewController *SGAppearancePage(void) {
     [sections addObject:SGSection(SGL(@"settings.appearance.font_icon.header", @"Font & app icon"), everywhere)];
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.appearance.title", @"Appearance")
         intro:SGRedesignedUIStored()
-            ? SGL(@"settings.appearance.intro", @"Hide explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.")
+            ? SGL(@"settings.appearance.intro", @"Explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.")
             : SGL(@"settings.appearance.native.intro", @"Hide explicit badge applies immediately. Some color and layout changes require restarting Spotify.")
         sections:sections footer:nil];
 }

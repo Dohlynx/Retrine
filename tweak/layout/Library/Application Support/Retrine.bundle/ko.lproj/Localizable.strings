@@ -304,6 +304,12 @@
 "settings.appearance.accent_preset.title" = "강조 색상 프리셋";
 "settings.appearance.accent_recent.header" = "최근 사용한 색상";
 "settings.appearance.amoled_background.title" = "AMOLED 배경";
+"settings.appearance.explicit_badge.19" = "19";
+"settings.appearance.explicit_badge.e" = "E";
+"settings.appearance.explicit_badge.hidden" = "숨김";
+"settings.appearance.explicit_badge.spotify" = "Spotify 기본";
+"settings.appearance.explicit_badge.subtitle" = "콘텐츠 제한이나 VoiceOver를 변경하지 않고 리디자인의 유해 콘텐츠 표시 방식을 바꿉니다";
+"settings.appearance.explicit_badge.title" = "유해 콘텐츠 배지";
 "settings.appearance.hide_explicit.subtitle" = "콘텐츠 제한이나 VoiceOver를 변경하지 않고 E 표시를 숨깁니다";
 "settings.appearance.hide_explicit.title" = "E 표시 숨기기";
 "settings.appearance.glass_material.clear" = "투명";
@@ -1191,6 +1197,8 @@
 "settings.liveactivity.colors.choice.plain" = "단색";
 "settings.liveactivity.colors.choice.spotify" = "Spotify";
 "settings.liveactivity.colors.title" = "색상";
+"settings.liveactivity.explicit_badge.subtitle" = "실시간 현황의 유해 콘텐츠 곡 제목 옆에 E를 표시합니다";
+"settings.liveactivity.explicit_badge.title" = "유해 콘텐츠 배지";
 "settings.liveactivity.missing.alert.message" = "iOS는 실시간 현황이 있다고 선언된 앱에 대해서만 이를 표시하며, Retrine의 IPA 빌드만이 해당 내용을 Spotify에 기록합니다. 이 Spotify는 Retrine의 .deb를 수동 주입하는 등 다른 방식으로 구성되었기 때문에 iOS에서 카드가 거부됩니다. 실시간 현황을 사용하려면 Retrine으로 IPA를 빌드하세요.";
 "settings.liveactivity.missing.alert.title" = "실시간 현황 누락됨";
 "settings.liveactivity.missing.subtitle" = "이유를 보려면 탭하세요";
@@ -2702,7 +2710,7 @@
 "settings.appearance.accent.header" = "강조 색상";
 "settings.appearance.font_icon.header" = "서체 및 앱 아이콘";
 "settings.appearance.glass.header" = "글래스";
-"settings.appearance.intro" = "유해 콘텐츠 배지 숨기기는 즉시 적용됩니다. 저장 표시와 일부 색상 및 레이아웃 변경은 Spotify를 다시 시작해야 적용됩니다.";
+"settings.appearance.intro" = "유해 콘텐츠 배지는 즉시 적용됩니다. 저장 표시와 일부 색상 및 레이아웃 변경은 Spotify를 다시 시작해야 적용됩니다.";
 "settings.appearance.native.intro" = "유해 콘텐츠 배지 숨기기는 즉시 적용됩니다. 일부 색상 및 레이아웃 변경은 Spotify를 다시 시작해야 적용됩니다.";
 "settings.appearance.pages.header" = "페이지 및 배지";
 "settings.appearance.theme.header" = "테마";

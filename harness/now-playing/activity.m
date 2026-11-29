@@ -58,6 +58,7 @@ void HarnessActivitySetTimer(dispatch_source_t timer, dispatch_time_t start, uin
 static NSString *sentTranslation, *sentLine;
 static NSArray *sentTitles, *upcoming;
 static NSInteger sentTab;
+static BOOL sentExplicitBadge;
 @interface SGLiveActivityBridge : NSObject
 @end
 @implementation SGLiveActivityBridge
@@ -73,7 +74,8 @@ static NSInteger sentTab;
                 tint:(NSString *)tint trackStart:(NSDate *)trackStart trackEnd:(NSDate *)trackEnd pausedAt:(NSNumber *)pausedAt
          translation:(NSString *)translation cover:(NSData *)cover textSize:(NSInteger)textSize
            alignment:(NSInteger)alignment noLyrics:(BOOL)noLyrics withoutLyrics:(NSInteger)withoutLyrics
-             colors:(NSInteger)colors accent:(NSString *)accent progressBar:(BOOL)progressBar {
+             colors:(NSInteger)colors accent:(NSString *)accent progressBar:(BOOL)progressBar explicitBadge:(BOOL)explicitBadge {
+    sentExplicitBadge = explicitBadge;
     sentLine = line;
     sentTranslation = translation;
     sentTitles = titles;
@@ -305,6 +307,42 @@ static void cardDeadlines(void) {
     app = nil;
 }
 
+static void explicitBadgeUpdates(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [defaults setVolatileDomain:@{SGKeyLiveActivityView: @(SGLiveActivityPanel)} forName:NSArgumentDomain];
+    harnessReport(@"explicit-song", @"Same title");
+    harnessMetadata(@{@"is_explicit": @"true"});
+    NSUInteger before = sends;
+    SGSetLiveActivityEnabled(YES);
+    refresh();
+    check(sends > before && !sentExplicitBadge, @"explicit badge defaults off");
+
+    [defaults setVolatileDomain:@{SGKeyLiveActivityView: @(SGLiveActivityPanel), SGKeyLiveActivityExplicitBadge: @YES}
+        forName:NSArgumentDomain];
+    [center postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
+    drainMain();
+    check(sentExplicitBadge, @"enabling the badge republishes the current explicit track");
+
+    harnessReport(@"clean-song", @"Same title");
+    harnessMetadata(@{@"is_explicit": @"false"});
+    drainMain();
+    check(!sentExplicitBadge, @"same-title clean track republishes without the badge");
+
+    harnessReport(@"age-restricted-song", @"Same title");
+    harnessMetadata(@{@"is_explicit": NSNull.null, @"is_19_plus": @"true"});
+    drainMain();
+    check(sentExplicitBadge, @"age-restricted metadata shows the badge even when is_explicit is null");
+
+    [defaults setVolatileDomain:@{SGKeyLiveActivityView: @(SGLiveActivityPanel), SGKeyLiveActivityExplicitBadge: @NO}
+        forName:NSArgumentDomain];
+    [center postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
+    drainMain();
+    check(!sentExplicitBadge, @"disabling the badge republishes without it");
+    SGSetLiveActivityEnabled(NO);
+    [defaults setVolatileDomain:@{} forName:NSArgumentDomain];
+}
+
 void activityChecks(void) {
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLiveActivityTranslation: @YES} forName:NSArgumentDomain];
     harnessLanguage = @"en";
@@ -360,4 +398,5 @@ void activityChecks(void) {
     check(queueLimit == 3, @"queue view requests only the three qualifying tracks it displays");
     SGSetLiveActivityEnabled(NO);
     cardDeadlines();
+    explicitBadgeUpdates();
 }

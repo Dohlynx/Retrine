@@ -1452,9 +1452,10 @@ Redesigned:
                   Spotify's own glass design), its repaint hook (SGRRepaint.x), soft top edge (hard where a page asks for
                   it, SGRHardTopEdge), AMOLED black (always on, SGRAmoled.x) and its own accent color (SGRAccent.x, stored
                   apart from the native look's, with Automatic following the page in front and then the cover, SGRAccentContext.m, and the
-                  explicit badge's mask, SGRExplicitBadge.x). In both looks, enabling the badge switch scans scene
-                  windows once. A badge detached during that scan is masked when it enters a window. Disabling restores
-                  each masked view, including detached ones. The off path does not classify views.
+                  explicit badge style, SGRExplicitBadge.x). In the native look, enabling Hide explicit badge scans scene
+                  windows once; in the redesign, switching away from Spotify's (to E, 19 or Hidden) does the same.
+                  A badge detached during that scan is masked when it enters a window. Returning to off / Spotify's
+                  restores each masked view, including detached ones. The off / Spotify's path does not classify views.
                   The playlist, album and artist pages take their field's color from the
                   cover's main color (checked on the Mac by harness/palette/), and come in whole: a black veil over the
                   page until the cover has been read, at most SGRFieldHoldLimit (1 s), then faded away (SGRField.h). The album and playlist covers are laid out per page
@@ -2574,10 +2575,13 @@ a reused row or a song unsaved gets the right glyph back. Checked against harnes
 defaults, out of range values, the old switch carried over and left alone), harness/player-refinements/ (`dot`) and
 harness/glass-choices/ (an iOS 26 simulator: each material and tint, touch response on and off judged from screenshots
 held against at rest, Reduce Transparency, and Dot over a list scrolled for reuse, unsaved and saved again). Hide explicit badge
-(off) ends either look's list (spotifyglass.hideExplicit native, spotifyglass.redesign.hideExplicit redesigned;
-Native/Appearance/ExplicitBadge.x, Redesigned/Kit/SGRExplicitBadge.x): a transparent mask over Spotify's own badge views,
-Components.UI.ExplicitIcon and the retrieval row's ExplicitBadge class, never an E label found by its text, so the layout,
-VoiceOver and content restrictions are as Spotify has them; a flip applies to the badges on screen. In the redesign the
+(off, `spotifyglass.hideExplicit`, Native/Appearance/ExplicitBadge.x) ends the native look's list; in the redesign it is
+Explicit badge (`spotifyglass.redesign.explicitBadgeStyle`, Spotify's / E / 19 / Hidden; unset or out of range follows the
+old `spotifyglass.redesign.hideExplicit` switch without writing it; Redesigned/Kit/SGRExplicitBadge.x, Player/PlayerTitle.x,
+Album/AlbumRows.x, Player/PlayerQueue.m). Lists and album rows mask Spotify's own badge views (`Components.UI.ExplicitIcon`,
+`Components.UI.19andOverIcon` and RetrievalRowKit's `ExplicitBadge` / `NineteenPlusBadge`), never an E/19 label found by its
+text, drawing one sibling layer in E or 19 and leaving layout, VoiceOver and content restrictions as Spotify has them; a
+change applies immediately across lists, album rows, the player title and the queue. In the redesign the
 list also has Blur covers on scroll (`spotifyglass.redesign.hero.scrollVeil`, off; Redesigned/Kit/SGRHeroVeil.m): the
 album, playlist and artist pictures blur (radius 0 to 24 between 60 and 320 pt of scroll) and dim into the page's color
 (alpha up to 0.45 between 80 and 400 pt) as the page scrolls, with the full-screen art drifting at a quarter of the
@@ -2787,7 +2791,8 @@ Checking, "Sent, iOS not playing yet", Playing or Unavailable) while it is on, o
 row saying so whose tap opens its ⓘ, all applying straight away. Live Activity, on iOS 17 and up under either look: its switch and which view it
 shows, Lyrics, Queue or Control menu, and for Lyrics its Without lyrics (Note or Track), Alignment (Center, or Left),
 Translations (off until switched on) and Text size (Small, Medium or Large); then for every view a Card section of
-Artwork and Progress bar (both on until switched off) and Colors (Spotify, Artwork or Plain), with a note that the
+Artwork and Progress bar (both on until switched off), Explicit badge (off until switched on, `spotifyglass.liveActivity.explicitBadge`,
+showing E beside explicit track titles on the lock screen and expanded Dynamic Island) and Colors (Spotify, Artwork or Plain), with a note that the
 card shows on a paired Apple Watch and in CarPlay too, all applying straight away, the row reading out the view or
 Off. At its top a preview, a slice of the lock screen with a mock of the card with a made-up song, follows the
 options as they change and steps every 3 s through the picked view, the lines being sung or the menu's tabs, with

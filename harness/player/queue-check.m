@@ -22,7 +22,9 @@
 @interface QueueTrack : SPTPlayerTrack
 @property NSString *UID;
 @end
+static NSUInteger metadataReads;
 @implementation QueueTrack
+- (NSDictionary *)metadata { metadataReads++; return super.metadata; }
 @end
 @interface QueueState : SPTPlayerState
 @property NSString *queueRevision;
@@ -114,7 +116,8 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     if ([key isEqualToString:SGRKeyPlayerQueueHistory] && historyPreference) return historyPreference.boolValue;
     return fallback;
 }
-NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
+static NSInteger badgeStyle = -1;
+NSInteger SGInt(NSString *key, NSInteger fallback) { return [key isEqual:SGRKeyExplicitBadgeStyle] ? badgeStyle : fallback; }
 void SGSetEnabled(NSString *key, BOOL on) {
     if ([key isEqualToString:@"spotifyglass.automix"]) stubAutoMixFlag = on;
 }
@@ -436,7 +439,7 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
     page.view.frame = outer.bounds;
     [page.view layoutIfNeeded];
     NSMutableArray *next = [NSMutableArray array];
-    for (NSInteger i = 0; i < 28; i++) {
+    for (NSInteger i = 0; i < 50; i++) {
         NSString *title = [NSString stringWithFormat:@"Upcoming %ld", (long)i];
         [next addObject:song(title, title)];
     }
@@ -486,8 +489,31 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
     [list tableView:table willDisplayCell:lifted forRowAtIndexPath:from];
     check(lifted.backgroundView && !lifted.layer.mask, @"a lifted row loses its clipping mask and stays unmasked");
     table.contentOffset = CGPointMake(0, rest + shift);
+    id writeBase = [list valueForKey:@"snapshot"];
+    NSUInteger reads = player.fetches;
+    [state setValue:[next subarrayWithRange:NSMakeRange(0, 10)] forKey:@"reverse"];
+    // A fresh state instance for the same queue occurrence carries new metadata.
+    QueueTrack *changed = song(((QueueTrack *)next[6]).UID, [next[6] trackTitle]);
+    [changed setValue:@{@"is_explicit": @"true"} forKey:@"metadata"];
+    NSMutableArray *reportedNext = [next mutableCopy];
+    reportedNext[6] = changed;
+    [state setValue:reportedNext forKey:@"future"];
+    metadataReads = 0;
+    report(state.queueRevision);
+    check(!metadataReads && player.fetches == reads && [list valueForKey:@"snapshot"] == writeBase,
+          @"a same-revision tick reads no badge metadata for current, 50 upcoming or 10 past tracks");
+    badgeStyle = SGRExplicitBadgeE;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRExplicitBadgeDidChangeNotification object:nil];
+    check([list valueForKey:@"snapshot"] == writeBase && ![list valueForKey:@"heldShow"] && player.fetches == reads,
+          @"badge-only state changes preserve the lifted queue's snapshot and pending move");
     [list tableView:table moveRowAtIndexPath:from toIndexPath:to];
     [list tableView:table didEndReorderingRowAtIndexPath:to];
+    check(player.moves == before + 1 && player.sentNextTracks[7] == next[6],
+          @"a drop after the badge change submits the original Spotify occurrence");
+    badgeStyle = SGRExplicitBadgeSpotify;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRExplicitBadgeDidChangeNotification object:nil];
+    [state setValue:nil forKey:@"reverse"];
+    [state setValue:next forKey:@"future"];
     until(@"optimistic drop finished", ^BOOL { return ![[list valueForKey:@"reordering"] boolValue]; });
     check(player.moves == before + 1 && [list trackAt:to] == next[6] && [list trackAt:from] == next[7] &&
           fabs(table.contentOffset.y - rest - shift) < 1 && [list tableView:table numberOfRowsInSection:0] == 10,
@@ -719,6 +745,15 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
     screen.view.hidden = NO;
 }
 
+static NSData *badgePixels(UIImage *image) {
+    if (!image) return nil;
+    CGSize size = CGSizeMake(24, 24);
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
+    return [renderer PNGDataWithActions:^(UIGraphicsImageRendererContext *context) {
+        [image drawInRect:(CGRect){CGPointZero,size}];
+    }];
+}
+
 static void run(void) {
     fetchedCover = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {}];
     player = [QueuePlayer new];
@@ -758,6 +793,44 @@ static void run(void) {
     until(@"first row's fetched cover", ^BOOL { return shown(row(2, 0)) == fetchedCover; });
     check(shown(row(2, 0)) == fetchedCover && shown(row(1, 0)) && shown(row(1, 0)) != fetchedCover,
           @"a row takes the cover its song's metadata names as it lands; a song without one keeps the placeholder");
+    QueueTrack *original = player.currentQueue.nextTracks.firstObject;
+    UIListContentConfiguration *(^firstContent)(void) = ^UIListContentConfiguration *{
+        [table layoutIfNeeded];
+        return (id)[table cellForRowAtIndexPath:row(2, 0)].contentConfiguration;
+    };
+    for (NSString *key in @[@"is_explicit", @"is_19_plus"]) {
+        // State still reports the old object. The fetch for the new revision supplies the same
+        // occurrence with updated metadata, as it would for other track details.
+        [state setValue:player.currentQueue.nextTracks forKey:@"future"];
+        QueueTrack *first = song(original.UID, original.trackTitle);
+        [first setValue:@{key: @"true"} forKey:@"metadata"];
+        player.currentQueue.nextTracks = @[first, player.currentQueue.nextTracks.lastObject];
+        report([key stringByAppendingString:@"-marked"]);
+        check(firstContent().attributedText.length && [player.fetchedRevision isEqual:state.queueRevision],
+              @"the fetched track's metadata adds a mark to the mounted row");
+        for (NSNumber *choice in @[@(SGRExplicitBadgeHidden), @(SGRExplicitBadge19), @(SGRExplicitBadgeE), @(SGRExplicitBadgeSpotify)]) {
+            badgeStyle = choice.integerValue;
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRExplicitBadgeDidChangeNotification object:nil];
+            UIListContentConfiguration *content = firstContent();
+            if (badgeStyle == SGRExplicitBadgeHidden) {
+                check(!content.attributedText && [content.text isEqual:first.trackTitle], @"Hidden leaves a plain title");
+                continue;
+            }
+            NSAttributedString *title = content.attributedText;
+            NSTextAttachment *attachment = title.length ? [title attribute:NSAttachmentAttributeName atIndex:title.length - 1 effectiveRange:nil] : nil;
+            SGRExplicitBadgeStyle expected = (SGRExplicitBadgeStyle)badgeStyle;
+            if (expected == SGRExplicitBadgeSpotify) expected = [key isEqual:@"is_19_plus"] ? SGRExplicitBadge19 : SGRExplicitBadgeE;
+            UIImage *reference = SGRExplicitBadgeImage(expected, attachment.bounds.size.height, SGRSecondary());
+            check([title.string hasPrefix:first.trackTitle] && [badgePixels(attachment.image) isEqual:badgePixels(reference)],
+                  [NSString stringWithFormat:@"queue style %@ draws the expected glyph for %@", choice, key]);
+        }
+        [state setValue:player.currentQueue.nextTracks forKey:@"future"];
+        player.currentQueue.nextTracks = @[original, player.currentQueue.nextTracks.lastObject];
+        report([key stringByAppendingString:@"-clean"]);
+        UIListContentConfiguration *clean = firstContent();
+        check(!clean.attributedText && [clean.text isEqual:original.trackTitle], @"a new clean snapshot clears the same occurrence's badge");
+    }
+    [state setValue:nil forKey:@"future"];
     UITableViewCell *history = [screen tableView:screen.tableView cellForRowAtIndexPath:row(0, 1)];
     [screen tableView:screen.tableView didSelectRowAtIndexPath:row(0, 1)];
     check(history.selectionStyle == UITableViewCellSelectionStyleNone &&

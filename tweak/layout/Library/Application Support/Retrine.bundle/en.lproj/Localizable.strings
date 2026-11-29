@@ -190,6 +190,12 @@
 "settings.appearance.accent_preset.title" = "Accent color preset";
 "settings.appearance.accent_recent.header" = "Recent colors";
 "settings.appearance.amoled_background.title" = "AMOLED background";
+"settings.appearance.explicit_badge.19" = "19";
+"settings.appearance.explicit_badge.e" = "E";
+"settings.appearance.explicit_badge.hidden" = "Hidden";
+"settings.appearance.explicit_badge.spotify" = "Spotify's";
+"settings.appearance.explicit_badge.subtitle" = "How explicit marks appear in Redesign, without changing content restrictions or VoiceOver";
+"settings.appearance.explicit_badge.title" = "Explicit badge";
 "settings.appearance.font_icon.header" = "Font & app icon";
 "settings.appearance.glass.header" = "Glass";
 "settings.appearance.glass_material.clear" = "Clear";
@@ -205,7 +211,7 @@
 "settings.appearance.glass_touch.title" = "Glass touch response";
 "settings.appearance.hide_explicit.subtitle" = "Hide the E mark, without changing content restrictions or VoiceOver";
 "settings.appearance.hide_explicit.title" = "Hide explicit badge";
-"settings.appearance.intro" = "Hide explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.";
+"settings.appearance.intro" = "Explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.";
 "settings.appearance.native.intro" = "Hide explicit badge applies immediately. Some color and layout changes require restarting Spotify.";
 "settings.appearance.page_zoom.subtitle" = "Albums and playlists grow from the cover you tap and return to it when you go back. Restart to apply";
 "settings.appearance.page_zoom.title" = "Open pages from their artwork";
@@ -1089,6 +1095,8 @@
 "settings.liveactivity.colors.choice.plain" = "Plain";
 "settings.liveactivity.colors.choice.spotify" = "Spotify";
 "settings.liveactivity.colors.title" = "Colors";
+"settings.liveactivity.explicit_badge.subtitle" = "Show E next to explicit track titles on the Live Activity";
+"settings.liveactivity.explicit_badge.title" = "Explicit badge";
 "settings.liveactivity.missing.alert.message" = "iOS shows a Live Activity only for an app that says it has one, and only Retrine's IPA build writes that into Spotify. This Spotify was put together another way, such as with Retrine's .deb injected by hand, so iOS turns the card down. Build the IPA with Retrine to get it.";
 "settings.liveactivity.missing.alert.title" = "Live Activity is missing";
 "settings.liveactivity.missing.extension.message" = "The lock screen Live Activity is unavailable in this install. App extensions may have been removed during signing or left out of the IPA; LiveContainer also cannot register them. To use Live Activity, keep app extensions when signing and install an IPA that includes them directly, outside LiveContainer. The rest of Retrine still works.";

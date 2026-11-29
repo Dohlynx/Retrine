@@ -271,7 +271,7 @@ public final class SGLiveActivityBridge: NSObject {
                                   timerEnd: Date?, timerEndOfTrack: Bool, timerEndOfAlbum: Bool,
                                   tint: String?, trackStart: Date?, trackEnd: Date?, pausedAt: NSNumber?, translation: String?,
                                   cover: Data?, textSize: Int, alignment: Int, noLyrics: Bool, withoutLyrics: Int,
-                                  colors: Int, accent: String?, progressBar: Bool) -> Bool {
+                                  colors: Int, accent: String?, progressBar: Bool, explicitBadge: Bool) -> Bool {
         let tracks = titles.indices.map {
             SGLyricsAttributes.Track(title: titles[$0], artist: artists[$0], uri: uris[$0])
         }
@@ -283,7 +283,7 @@ public final class SGLiveActivityBridge: NSObject {
             tint: tint, trackStart: trackStart, trackEnd: trackEnd, pausedAt: pausedAt?.doubleValue,
             translation: translation, cover: cover, textSize: textSize, timerEndOfAlbum: timerEndOfAlbum,
             alignment: alignment, noLyrics: noLyrics, withoutLyrics: withoutLyrics, colors: colors, accent: accent,
-            progressBar: progressBar)
+            progressBar: progressBar, explicitBadge: explicitBadge ? true : nil)
         // Budget the actual encoded state, including UTF-8 and JSON escaping. URIs are identities:
         // never truncate one into a different action; drop queue entries if text alone is insufficient.
         do {

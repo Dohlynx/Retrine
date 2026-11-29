@@ -23,9 +23,16 @@ private static func update(_ id: String, _ content: ActivityContent<Int>) async 
 private static func end(_ ids: [String]) async { HarnessTransport.dismissed.continuation.yield(ids) }
 ''' + queue + delay + sender + '\n}'
 output.write_text(fixture.read_text().replace("// PRODUCTION", owner))
-budget = text[text.index("        do {", text.index("// Budget the actual encoded state")):text.index("        let content = ActivityContent(state: state")]
+# Use the shipping state, initializer and budget on macOS without ActivityKit.
+shared = source.with_name("LiveActivityShared.swift").read_text()
+attributes = shared[shared.index("struct SGLyricsAttributes:"):shared.index("// The same activity under a second name.")]
+attributes = attributes.replace(": ActivityAttributes", "")
+bridge = text[text.index("    @objc public static func show(view:"):text.index("        let content = ActivityContent(state: state")]
+bridge = bridge.replace("@objc public static func show", "func budgetedState").replace("-> Bool", "-> State?")
+bridge = bridge.replace("return false", "return nil").replace("JSONEncoder()", "CountingEncoder()")
+bridge += "    return state\n}\n"
 test = fixture.with_name("state-budget.swift").read_text()
-output.with_name("budget.swift").write_text(test.replace("// PRODUCTION BUDGET", budget.replace("JSONEncoder()", "CountingEncoder()")))
+output.with_name("budget.swift").write_text(test.replace("// PRODUCTION STATE AND BUDGET", attributes + bridge))
 PY
 xcrun swiftc -parse-as-library "$OUT/check.swift" -o "$OUT/resend"
 "$OUT/resend" --dismiss

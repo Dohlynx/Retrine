@@ -160,7 +160,7 @@ static UIView *progressBar(CGFloat share) {
 // What the page's settings ask of the card.
 typedef struct {
     NSInteger view, textSize, withoutLyrics, colors;
-    BOOL centered, translation, artwork, progress;
+    BOOL centered, translation, artwork, progress, explicitBadge;
 } Look;
 
 static UIColor *accentOf(Look look) {
@@ -174,6 +174,22 @@ static UIColor *accentOf(Look look) {
 static UIFont *lineFont(Look look) {
     CGFloat size = look.textSize == SGLiveActivityTextSmall ? kHeadline : look.textSize == SGLiveActivityTextLarge ? kTitle2 : kTitle3;
     return font(size, UIFontWeightBold);
+}
+
+static NSMutableAttributedString *trackTitle(NSString *title, UIFont *type, BOOL explicitBadge) {
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:title
+        attributes:@{NSFontAttributeName: type, NSForegroundColorAttributeName: UIColor.whiteColor}];
+    if (explicitBadge) {
+        UIImage *image = [UIImage systemImageNamed:@"e.square.fill" withConfiguration:
+            [UIImageSymbolConfiguration configurationWithPointSize:type.pointSize weight:UIImageSymbolWeightRegular]];
+        NSTextAttachment *badge = [NSTextAttachment new];
+        badge.image = [image imageWithTintColor:dim(0.6) renderingMode:UIImageRenderingModeAlwaysOriginal];
+        CGFloat height = type.capHeight;
+        badge.bounds = CGRectMake(0, 0, height, height);
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:@" "]];
+        [text appendAttributedString:[NSAttributedString attributedStringWithAttachment:badge]];
+    }
+    return text;
 }
 
 static UIView *lyricsView(Look look, NSInteger step) {
@@ -190,22 +206,25 @@ static UIView *lyricsView(Look look, NSInteger step) {
     }
     // A track with no lyrics: under Note, the track at its own size over a line saying so; under Track, the
     // track in the lines' size.
-    if (look.withoutLyrics == SGLiveActivityWithoutLyricsNote) {
-        UIStackView *note = stack(@[label(kQuietTitle, font(kHeadline, UIFontWeightSemibold), UIColor.whiteColor, 1, edge),
+    BOOL showNote = look.withoutLyrics == SGLiveActivityWithoutLyricsNote;
+    UIFont *type = showNote ? font(kHeadline, UIFontWeightSemibold) : lineFont(look);
+    UILabel *title = label(nil, type, UIColor.whiteColor, 1, edge);
+    title.attributedText = trackTitle(kQuietTitle, type, look.explicitBadge);
+    if (showNote) {
+        UIStackView *note = stack(@[title,
                                     label(kArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge),
                                     label(SGL(@"settings.liveactivity.preview.nosyncedlyrics", @"No synced lyrics for this song"), font(kCaption, UIFontWeightMedium), dim(0.6), 1, edge)],
                                   UILayoutConstraintAxisVertical, 2);
         [note setCustomSpacing:6 afterView:note.arrangedSubviews[1]];
         return note;
     }
-    return stack(@[label(kQuietTitle, lineFont(look), UIColor.whiteColor, 1, edge),
+    return stack(@[title,
                    label(kArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge)],
                  UILayoutConstraintAxisVertical, 2);
 }
 
-static NSAttributedString *trackLine(NSString *title, NSString *artist, CGFloat size) {
-    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:title
-        attributes:@{NSFontAttributeName: font(size, UIFontWeightSemibold), NSForegroundColorAttributeName: UIColor.whiteColor}];
+static NSAttributedString *trackLine(NSString *title, NSString *artist, CGFloat size, BOOL explicitBadge) {
+    NSMutableAttributedString *text = trackTitle(title, font(size, UIFontWeightSemibold), explicitBadge);
     [text appendAttributedString:[[NSAttributedString alloc] initWithString:[@"  " stringByAppendingString:artist]
         attributes:@{NSFontAttributeName: font(size, UIFontWeightRegular), NSForegroundColorAttributeName: dim(0.6)}]];
     return text;
@@ -215,7 +234,7 @@ static UIView *queueView(void) {
     NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObject:label(SGL(@"settings.liveactivity.preview.upnext", @"Up next"), font(kCaption, UIFontWeightSemibold), dim(0.6), 1, NSTextAlignmentNatural)];
     for (NSInteger i = 0; i < 3; i++) {
         UILabel *row = label(nil, nil, nil, 1, NSTextAlignmentNatural);
-        row.attributedText = trackLine(kQueue[i][0], kQueue[i][1], kSubheadline);
+        row.attributedText = trackLine(kQueue[i][0], kQueue[i][1], kSubheadline, NO);
         [row.heightAnchor constraintGreaterThanOrEqualToConstant:28].active = YES;
         [views addObject:row];
     }
@@ -253,7 +272,7 @@ static UIView *panelView(Look look, NSInteger tab) {
     switch (tab) {
         case TabControls: {
             UILabel *track = label(nil, nil, nil, 1, NSTextAlignmentNatural);
-            track.attributedText = trackLine(kTitle, kArtist, kSubheadline);
+            track.attributedText = trackLine(kTitle, kArtist, kSubheadline, look.explicitBadge);
             page = stack(@[track, chipRow(@[chip(@"backward.fill", SGL(@"settings.liveactivity.preview.control.previous", @"Previous"), NO, look), chip(@"pause.fill", SGL(@"settings.liveactivity.preview.control.pause", @"Pause"), NO, look),
                                              chip(@"forward.fill", SGL(@"settings.liveactivity.preview.control.next", @"Next"), NO, look), chip(@"shuffle", SGL(@"settings.liveactivity.preview.control.shuffle", @"Shuffle"), YES, look),
                                              chip(@"repeat", SGL(@"settings.liveactivity.preview.control.repeat", @"Repeat"), NO, look)], 10)],
@@ -419,6 +438,7 @@ static NSString *stepName(NSInteger view, NSInteger step) {
         .translation = SGFlag(SGKeyLiveActivityTranslation, NO),
         .artwork = SGEnabled(SGKeyLiveActivityArtwork),
         .progress = SGEnabled(SGKeyLiveActivityProgressBar),
+        .explicitBadge = SGFlag(SGKeyLiveActivityExplicitBadge, NO),
     };
 }
 
@@ -452,10 +472,16 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     _clock.text = [formatter stringFromDate:now];
 
     UIView *old = _card;
-    _card = card([self look], _step);
+    Look look = [self look];
+    _card = card(look, _step);
     [self placeCard:_card];
     NSInteger steps = stepsIn(_view);
-    self.accessibilityValue = stepName(_view, _step);
+    NSString *value = stepName(_view, _step);
+    if (look.explicitBadge && ((look.view == SGLiveActivityLyrics && _step == kLineCount)
+                           || (look.view == SGLiveActivityPanel && _step == TabControls))) {
+        value = [value stringByAppendingFormat:@", %@", SGL(@"settings.liveactivity.explicit_badge.title", @"Explicit badge")];
+    }
+    self.accessibilityValue = value;
     self.accessibilityTraits = steps > 1 ? UIAccessibilityTraitButton : UIAccessibilityTraitNone;
     self.accessibilityHint = steps > 1 ? SGL(@"settings.liveactivity.preview.a11y.hint", @"Shows the next step") : nil;
     if (!old || !self.window) {

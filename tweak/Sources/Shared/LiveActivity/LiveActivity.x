@@ -35,7 +35,7 @@ API_AVAILABLE(ios(17.0))
                 tint:(NSString *)tint trackStart:(NSDate *)trackStart trackEnd:(NSDate *)trackEnd pausedAt:(NSNumber *)pausedAt
          translation:(NSString *)translation cover:(NSData *)cover textSize:(NSInteger)textSize
            alignment:(NSInteger)alignment noLyrics:(BOOL)noLyrics withoutLyrics:(NSInteger)withoutLyrics
-             colors:(NSInteger)colors accent:(NSString *)accent progressBar:(BOOL)progressBar;
+             colors:(NSInteger)colors accent:(NSString *)accent progressBar:(BOOL)progressBar explicitBadge:(BOOL)explicitBadge;
 + (void)end;
 + (void)endBeforeExit;
 @end
@@ -346,6 +346,10 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     NSInteger colors = SGInt(SGKeyLiveActivityColors, SGLiveActivityColorsSpotify);
     NSString *accent = colors == SGLiveActivityColorsArtwork ? sg_accent : nil;
     BOOL progressBar = SGEnabled(SGKeyLiveActivityProgressBar);
+    NSDictionary *meta = track.metadata;
+    BOOL trackExplicit = [meta isKindOfClass:NSDictionary.class]
+        && ([@"true" isEqual:meta[@"is_explicit"]] || [@"true" isEqual:meta[@"is_19_plus"]]);
+    BOOL showExplicit = trackExplicit && SGFlag(SGKeyLiveActivityExplicitBadge, NO);
     // The bar runs by itself from where the track started; paused, it holds at the share played.
     double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
     NSDate *trackStart = nil, *trackEnd = nil;
@@ -399,7 +403,7 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
         paused ? @"" : @((long long)trackStart.timeIntervalSince1970).stringValue, paused ? @(round(pausedAt.doubleValue * 100)).stringValue : @"",
         paused ? @"" : @((long long)trackEnd.timeIntervalSince1970).stringValue,
         cover ? sg_artTrack : @"", @(textSize).stringValue, @(alignment).stringValue, noLyrics ? @"1" : @"0",
-        @(withoutLyrics).stringValue, @(colors).stringValue, accent ?: @"", progressBar ? @"1" : @"0", nil];
+        @(withoutLyrics).stringValue, @(colors).stringValue, accent ?: @"", progressBar ? @"1" : @"0", showExplicit ? @"1" : @"0", nil];
     for (NSUInteger i = 0; i < titles.count; i++) [parts addObject:[NSString stringWithFormat:@"%@\t%@\t%@", titles[i], artists[i], uris[i]]];
     NSTimeInterval wait = send([parts componentsJoinedByString:@"\n"], ^BOOL {
         return [SGLiveActivityBridge showWithView:view paused:paused line:line nextLine:next titles:titles artists:artists uris:uris
@@ -408,7 +412,7 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
                             timerEndOfAlbum:sleepMode == SGSleepTimerEndOfAlbum
                                        tint:tint trackStart:trackStart trackEnd:trackEnd pausedAt:pausedAt translation:translation
                                       cover:cover textSize:textSize alignment:alignment noLyrics:noLyrics
-                              withoutLyrics:withoutLyrics colors:colors accent:accent progressBar:progressBar];
+                              withoutLyrics:withoutLyrics colors:colors accent:accent progressBar:progressBar explicitBadge:showExplicit];
     });
     dispatch_time_t lyricDeadline = DISPATCH_TIME_FOREVER;
     if (!sg_noneAt && sg_shown) {

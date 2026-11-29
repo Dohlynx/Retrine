@@ -215,7 +215,8 @@ private struct FamilyAwareView: View {
 }
 
 // Apple Watch's Smart Stack and CarPlay: the cover and the line, or the track while the view is not
-// the lyrics, and the bar under them. Nothing to tap, since a tap there opens Spotify on the iPhone.
+// the lyrics, and the bar under them. Reserve the small layout's text width for the title and artist.
+// Nothing to tap, since a tap there opens Spotify on the iPhone.
 private struct SmallView: View {
     let state: State
 
@@ -401,7 +402,7 @@ private struct LyricsView: View {
 
     private var track: some View {
         VStack(alignment: edge, spacing: 2) {
-            Text(state.title.isEmpty ? "♪" : state.title)
+            TrackTitle(state: state, emptyTitle: "♪")
                 .font(lineFont.weight(.bold))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: frameEdge)
@@ -419,7 +420,7 @@ private struct LyricsView: View {
 
     private var note: some View {
         VStack(alignment: edge, spacing: 2) {
-            Text(state.title)
+            TrackTitle(state: state)
                 .font(.headline)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: frameEdge)
@@ -499,6 +500,28 @@ private extension View {
     }
 }
 
+// Keep a separate symbol so the title can tail-truncate while the badge stays visible.
+private struct TrackTitle: View {
+    let state: State
+    var emptyTitle = ""
+
+    var body: some View {
+        if state.explicitBadge == true, !state.title.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(state.title)
+                Image(systemName: "e.square.fill")
+                    .imageScale(.small)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .fixedSize()
+                    .accessibilityLabel("Explicit")
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            Text(state.title.isEmpty ? emptyTitle : state.title)
+        }
+    }
+}
+
 private struct QueueView: View {
     let state: State
     let upNext: Int
@@ -539,7 +562,17 @@ private struct Summary: View {
         Group {
             switch state.tab {
             case .controls:
-                Text("\(state.title) · \(state.artist)")
+                if state.explicitBadge == true, !state.title.isEmpty {
+                    HStack(spacing: 4) {
+                        TrackTitle(state: state)
+                            .layoutPriority(1)
+                        if !state.artist.isEmpty {
+                            Text("· \(state.artist)")
+                        }
+                    }
+                } else {
+                    Text("\(state.title) · \(state.artist)")
+                }
             case .queue:
                 Text(state.tracks.first.map { "Next: \($0.title)" } ?? "Nothing up next")
             case .timer:
@@ -666,7 +699,7 @@ private struct ControlsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text(state.title)
+                TrackTitle(state: state)
                     .font(.subheadline.weight(.semibold))
                 Text(state.artist)
                     .font(.subheadline)

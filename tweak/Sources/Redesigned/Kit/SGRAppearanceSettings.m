@@ -51,9 +51,14 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         ^NSString *{ return modes[SGFlag(SGRKeyAccentAuto, NO) ? 1 : 0]; },
         ^(NSInteger index) { SGSetEnabled(SGRKeyAccentAuto, index == 1); SGRAccentPreferencesChanged(); });
     mode.subtitle = SGL(@"settings.appearance.accent.mode.subtitle", @"Automatic follows the page in front, then the playing cover. Picked restores your color");
-    SGModRow *explicit = SGOptionRow(SGL(@"settings.appearance.hide_explicit.title", @"Hide explicit badge"),
-        SGL(@"settings.appearance.hide_explicit.subtitle", @"Hide the E mark, without changing content restrictions or VoiceOver"), SGRKeyHideExplicit);
-    explicit.changed = ^(BOOL on) { SGRRefreshExplicitBadges(); };
+    NSArray *badgeStyles = @[SGL(@"settings.appearance.explicit_badge.spotify", @"Spotify's"),
+                             SGL(@"settings.appearance.explicit_badge.e", @"E"),
+                             SGL(@"settings.appearance.explicit_badge.19", @"19"),
+                             SGL(@"settings.appearance.explicit_badge.hidden", @"Hidden")];
+    SGModRow *explicit = SGMenuRow(SGL(@"settings.appearance.explicit_badge.title", @"Explicit badge"), badgeStyles,
+        ^NSString *{ return badgeStyles[SGRExplicitBadgeStyleNow()]; },
+        ^(NSInteger index) { SGSetInt(SGRKeyExplicitBadgeStyle, index); SGRRefreshExplicitBadges(); });
+    explicit.subtitle = SGL(@"settings.appearance.explicit_badge.subtitle", @"How explicit marks appear in Redesign, without changing content restrictions or VoiceOver");
     SGModRow *menu = SGMenuRow(SGL(@"settings.appearance.accent_preset.title", @"Accent color preset"), presets(), ^NSString *{ return presets()[(NSUInteger)preset()]; },
                                ^(NSInteger index) { choosePreset(index); });
     SGModRow *colour = SGStatActionRow(SGL(@"settings.appearance.accent_color.title", @"Accent color"), nil, ^NSString *{ return [NSString stringWithFormat:@"#%06lX", (long)SGRPickedAccentRGB()]; }, ^{
@@ -102,7 +107,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     beside.visible = ^BOOL { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; };
     [sections addObject:SGSection(SGL(@"settings.appearance.pages.header", @"Pages & badges"), @[
         SGWithSymbol(SGSearchIdentified(mark, SGRKeySavedMark), @"checkmark"),
-        SGWithSymbol(explicit, @"e.square"),
+        SGWithSymbol(SGSearchIdentified(explicit, SGRKeyExplicitBadgeStyle), @"e.square"),
         SGWithSymbol(beside, @"rectangle.split.2x1"),
         // The album, playlist and artist headers (Kit/SGRHeroVeil.h, Kit/SGRHeaderInfo.h), read at launch.
         SGWithSymbol(SGOptionRow(SGL(@"settings.appearance.scroll_veil.title", @"Blur covers on scroll"),

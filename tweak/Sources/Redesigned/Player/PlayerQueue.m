@@ -69,6 +69,26 @@ static BOOL metadataSays(SPTPlayerTrack *track, NSString *key) {
     return [metadata isKindOfClass:NSDictionary.class] && [[metadata[key] description] isEqualToString:@"true"];
 }
 
+// A clean track has no attachment. Spotify's regional age mark takes precedence when both flags are set.
+static SGRExplicitBadgeStyle trackBadge(SPTPlayerTrack *track) {
+    NSDictionary *metadata = [track respondsToSelector:@selector(metadata)] ? track.metadata : nil;
+    if (![metadata isKindOfClass:NSDictionary.class]) return SGRExplicitBadgeHidden;
+    if ([metadata[@"is_19_plus"] isEqual:@"true"]) return SGRExplicitBadge19;
+    return [metadata[@"is_explicit"] isEqual:@"true"] ? SGRExplicitBadgeE : SGRExplicitBadgeHidden;
+}
+
+static NSAttributedString *markedTitle(SPTPlayerTrack *track, UIFont *font, SGRExplicitBadgeStyle source) {
+    SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
+    if (!track.trackTitle.length || source == SGRExplicitBadgeHidden || style == SGRExplicitBadgeHidden) return nil;
+    CGFloat side = ceil(font.capHeight * 1.1);
+    NSTextAttachment *attachment = [NSTextAttachment new];
+    attachment.image = SGRExplicitBadgeImage(style == SGRExplicitBadgeSpotify ? source : style, side, SGRSecondary());
+    attachment.bounds = CGRectMake(0, (font.capHeight - side) / 2, side, side);
+    NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:[track.trackTitle stringByAppendingString:@" "]];
+    [title appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
+    return title;
+}
+
 // Where a track to come comes from, the way Shared/Player/SleepTimer.m reads it: queued by hand, autoplay, or the album
 // or playlist playing.
 typedef NS_ENUM(NSInteger, SGRQueueSource) { SGRQueueSourceContext, SGRQueueSourceQueued, SGRQueueSourceAutoplay };
@@ -380,7 +400,7 @@ static NSString *blendInto(SPTPlayerTrack *next) {
 static NSArray<NSString *> *signatureOf(NSArray<SPTPlayerTrack *> *tracks) {
     NSMutableArray<NSString *> *signature = [NSMutableArray arrayWithCapacity:tracks.count];
     for (SPTPlayerTrack *track in tracks) {
-        [signature addObject:[NSString stringWithFormat:@"%@\t%@\t%@\t%@", trackIdentity(track), SGURIString(track.URI), track.trackTitle, track.artistName ?: @""]];
+        [signature addObject:[NSString stringWithFormat:@"%@\t%@\t%@\t%@\t%ld", trackIdentity(track), SGURIString(track.URI), track.trackTitle, track.artistName ?: @"", (long)trackBadge(track)]];
     }
     return signature;
 }
@@ -536,6 +556,7 @@ static NSArray *reportKey(SPTPlayerState *state) {
 @implementation SGRPlayerQueueController {
     NSArray<SPTPlayerTrack *> *_tracks;
     NSArray *_signature;
+    BOOL _badgeRefreshPending;
     NSArray<SPTPlayerTrack *> *_history;
     // The History Spotify reported last, oldest first, before the page's own carry and hiding (_history is drawn from it).
     NSArray *_past;
@@ -705,6 +726,7 @@ static NSArray *reportKey(SPTPlayerState *state) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(showBlend) name:SGAutoMixTransitionDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(showBlend) name:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(refreshBadgeStyle) name:SGRExplicitBadgeDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(suspendQueue) name:UIApplicationWillResignActiveNotification object:nil];
     [center addObserver:self selector:@selector(syncVisibleQueue) name:UIApplicationDidBecomeActiveNotification object:nil];
 }
@@ -1118,8 +1140,29 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
     [self showBlend];
 }
 
+- (void)refreshBadgeStyle {
+    if (_reordering) {
+        _badgeRefreshPending = YES;
+        return;
+    }
+    _badgeRefreshPending = NO;
+    UITableView *table = self.tableView;
+    for (NSIndexPath *path in table.indexPathsForVisibleRows) {
+        UITableViewCell *cell = [table cellForRowAtIndexPath:path];
+        UIListContentConfiguration *content = (id)cell.contentConfiguration;
+        [self setTitleIn:content track:[self trackAt:path]];
+        cell.contentConfiguration = content;
+    }
+}
+
+- (void)setTitleIn:(UIListContentConfiguration *)content track:(SPTPlayerTrack *)track {
+    NSAttributedString *marked = markedTitle(track, content.textProperties.font, trackBadge(track));
+    if (marked) content.attributedText = marked;
+    else content.text = track.trackTitle;
+}
+
 - (NSArray *)signature {
-    return @[@(_showsHistory), _showsHistory ? signatureOf(_history) : @[], signatureOf(_current ? @[_current] : @[]),
+    return @[@(SGRExplicitBadgeStyleNow()), @(_showsHistory), _showsHistory ? signatureOf(_history) : @[], signatureOf(_current ? @[_current] : @[]),
              signatureOf(_tracks), _musicStyle ? [self sourcesOf:_tracks] : @[], @(_musicStyle && (_optimisticMove || queueEditable(_snapshot)))];
 }
 
@@ -1941,7 +1984,6 @@ static const CGFloat kMusicHistoryGap = 25;
     SPTPlayerTrack *track = [self trackAt:path];
     NSString *title = track.trackTitle, *artist = track.artistName.length ? track.artistName : nil;
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
-    content.text = title;
     content.secondaryText = artist;
     content.textProperties.color = SGRPrimary();
     content.textProperties.font = SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
@@ -1976,6 +2018,7 @@ static const CGFloat kMusicHistoryGap = 25;
         cell.preservesSuperviewLayoutMargins = NO;
         cell.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, SGRPlayerSideMargin, 0, SGRPlayerSideMargin);
     }
+    [self setTitleIn:content track:track];
     cell.contentConfiguration = content;
     cell.isAccessibilityElement = YES;
     cell.accessibilityLabel = artist ? [NSString stringWithFormat:@"%@, %@", title, artist] : title;
@@ -1990,12 +2033,13 @@ static const CGFloat kMusicHistoryGap = 25;
     // A row coming on screen under what is held at the top is hidden from its first frame.
     if (_musicStyle && cell != _lifted) cutUnder(cell, table, _cut);
     // A prepared cell can return without another cellForRow: (even after its download failed).
-    UIImage *image = [self coverOf:[self trackAt:path]];
+    SPTPlayerTrack *track = [self trackAt:path];
+    UIImage *image = [self coverOf:track];
     UIListContentConfiguration *content = (id)cell.contentConfiguration;
-    if (image && image != content.image) {
-        content.image = image;
-        cell.contentConfiguration = content;
-    }
+    if (![content isKindOfClass:UIListContentConfiguration.class]) return;
+    [self setTitleIn:content track:track];
+    if (image) content.image = image;
+    cell.contentConfiguration = content;
 }
 
 #pragma mark - moving a song
@@ -2092,6 +2136,7 @@ static const CGFloat kMusicHistoryGap = 25;
     [self applyHeldTracks];
     [self takeState:SGPlayerState()];
     if (!_signature) [self showTracks:_tracks past:_past current:_current];
+    if (_badgeRefreshPending) [self refreshBadgeStyle];
     if (_coversChangedDuringReorder) {
         _coversChangedDuringReorder = NO;
         for (NSIndexPath *path in self.tableView.indexPathsForVisibleRows) {

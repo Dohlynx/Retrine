@@ -124,8 +124,12 @@ UIViewController *SGLiveActivitySettingsPage(void) {
     SGModRow *colors = menuRow(SGL(@"settings.liveactivity.colors.title", @"Colors"), SGKeyLiveActivityColors, @[SGL(@"settings.liveactivity.colors.choice.spotify", @"Spotify"), SGL(@"settings.liveactivity.colors.choice.artwork", @"Artwork"), SGL(@"settings.liveactivity.colors.choice.plain", @"Plain")], SGLiveActivityColorsSpotify, preview);
     SGModRow *progress = SGSwitchRow(SGL(@"settings.liveactivity.progressbar.title", @"Progress bar"), nil, SGKeyLiveActivityProgressBar);
     progress.changed = switched;
+    SGModRow *explicitBadge = SGOptionRow(SGL(@"settings.liveactivity.explicit_badge.title", @"Explicit badge"),
+        SGL(@"settings.liveactivity.explicit_badge.subtitle", @"Show E next to explicit track titles on the Live Activity"),
+        SGKeyLiveActivityExplicitBadge);
+    explicitBadge.changed = switched;
     // What a card on the lock screen, in the Dynamic Island, on a Watch or in CarPlay is looked for by.
-    for (SGModRow *row in @[on, view, without, alignment, translation, size, artwork, colors, progress])
+    for (SGModRow *row in @[on, view, without, alignment, translation, size, artwork, colors, progress, explicitBadge])
         SGSearchKeywords(row, SGL(@"settings.search.live_activity.keywords", @"dynamic island lock screen apple watch carplay card activity"));
     // A choice or menu row stores under a key its own blocks hold, so it has no key of its own for the search to
     // remember it by; these rows are the shared Live Activity's, under either look, so their names carry no look.
@@ -136,7 +140,7 @@ UIViewController *SGLiveActivitySettingsPage(void) {
     SGSearchIdentified(colors, SGKeyLiveActivityColors);
     SGLiveActivityPage *page = [[SGLiveActivityPage alloc] initWithTitle:SGL(@"settings.liveactivity.title", @"Live Activity") intro:nil sections:@[
         SGSection(nil, @[missingRow(), on, view, without, alignment, translation, size]),
-        SGNotedSection(SGL(@"settings.liveactivity.card.header", @"Card"), @[artwork, colors, progress],
+        SGNotedSection(SGL(@"settings.liveactivity.card.header", @"Card"), @[artwork, colors, progress, explicitBadge],
                        SGL(@"settings.liveactivity.card.footer", @"Colors: Spotify puts the cover's color behind Spotify's green, Artwork takes the green from the cover too, "
                        @"and Plain is white on the lock screen's own background. "
                        @"The card also shows on a paired Apple Watch, in its Smart Stack, from iOS 18, and in CarPlay from iOS 26, "

@@ -24,11 +24,21 @@ SGAppFont SGAppFontDrawn(void) { return drawn; }
 BOOL SGRStarAddOn(void) { return starAdd; }
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
-NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
+static NSInteger badgeStyle = -1;
+NSInteger SGInt(NSString *key, NSInteger fallback) { return [key isEqual:SGRKeyExplicitBadgeStyle] ? badgeStyle : fallback; }
+static void selectBadge(SGRExplicitBadgeStyle style) {
+    badgeStyle = style;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRExplicitBadgeDidChangeNotification object:nil];
+}
 void SGPresentDark(UIViewController *controller) {}
 UIColor *SGRAccentColor(void) { return nil; }
 SPTPlayerState *SGPlayerState(void) { return nil; }
-BOOL SGRPlayerLyricsOpen(void) { return lyricsOpen; }
+BOOL SGRPlayerPageOpen(void) { return lyricsOpen; }
+void SGRBackdropInkObserve(UIView *view, void (^changed)(void)) {}
+UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL) {
+    if (plusL) *plusL = NO;
+    return [UIColor colorWithWhite:1 alpha:alpha];
+}
 BOOL SGRPlayerTwoColumns(void) { return NO; }
 NSString *SGLyricsTranslatedTitle(NSString *trackID, NSString *title, NSString *artist, NSString **artistOut) { return nil; }
 NSString *SGLyricsSimplifiedTitle(NSString *title) { return title; }
@@ -319,6 +329,44 @@ static void runRow(UIWindow *window) {
     check([mark.accessibilityLabel isEqualToString:@"19"] && mark.isAccessibilityElement, @"VoiceOver reads the mark as Spotify's");
     check([((UIImageView *)mark).image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]] && [mark.tintColor isEqual:SGRSecondary()],
           @"the mark is the circled 19 in the secondary color");
+    UIImageView *picture = (UIImageView *)mark;
+    selectBadge(SGRExplicitBadgeE);
+    check(picture.image && picture.image.renderingMode == UIImageRenderingModeAlwaysTemplate, @"E overrides the age symbol in the open player");
+    selectBadge(SGRExplicitBadge19);
+    check(picture.image && picture.image.renderingMode == UIImageRenderingModeAlwaysOriginal, @"the 19 retains its red ink");
+    UIView *age = r.ageHolder.subviews.firstObject, *e = r.explicitHolder.subviews.firstObject;
+    e.accessibilityLabel = @"Explicit";
+    ((UILabel *)e.subviews.firstObject).text = @"E";
+    selectBadge(SGRExplicitBadgeSpotify);
+    settle();
+    r.ageHolder.alpha = 0;
+    settle();
+    check(!mark.hidden && [picture.image isEqual:[UIImage systemImageNamed:@"e.square.fill"]] &&
+          mark.isAccessibilityElement && [mark.accessibilityLabel isEqual:@"Explicit"],
+          @"changing only the age holder's opacity switches both the symbol and VoiceOver source to E");
+    r.ageHolder.alpha = 1;
+    settle();
+    check([picture.image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]] && [mark.accessibilityLabel isEqual:@"19"],
+          @"restoring the age holder's opacity restores its symbol and VoiceOver label");
+    for (NSNumber *choice in @[@(SGRExplicitBadgeE), @(SGRExplicitBadge19)]) {
+        age.hidden = YES;
+        selectBadge((SGRExplicitBadgeStyle)choice.integerValue);
+        check(!mark.hidden && [mark.accessibilityLabel isEqual:@"Explicit"], @"VoiceOver uses the visible source when the age icon is hidden");
+        e.subviews.firstObject.alpha = 0;
+        settle();
+        check(mark.hidden, @"shown holders with hidden and transparent glyphs produce no mark");
+        e.subviews.firstObject.alpha = 1;
+        CGRect bounds = e.bounds;
+        e.bounds = CGRectZero;
+        settle();
+        check(mark.hidden, @"an empty icon contributes no mark even when its holder is shown");
+        e.bounds = bounds;
+        age.hidden = NO;
+    }
+    selectBadge(SGRExplicitBadgeHidden);
+    check(!picture.image && mark.isAccessibilityElement && [mark.accessibilityLabel isEqual:@"19"], @"Hidden removes the drawing and keeps its VoiceOver label");
+    selectBadge(SGRExplicitBadgeSpotify);
+    check([picture.image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]], @"Spotify's symbol returns immediately");
     CGRect title = [r.title.superview convertRect:r.title.frame toView:r.container];
     CGFloat textEnd = CGRectGetMinX(title) + r.title.label.intrinsicContentSize.width;
     CGFloat side = mark.frame.size.width, gap = CGRectGetMinX(mark.frame) - textEnd;
@@ -687,11 +735,12 @@ static void run(UIWindow *window) {
     check(title.font.pointSize == 20 && fabs(weightOf(title.font) - UIFontWeightSemibold) < 0.01
           && [title.font.familyName isEqualToString:sfTitle.familyName],
           [NSString stringWithFormat:@"the marquee's title label takes 20 pt semibold in the system family (%@ %.1f)", title.font.fontName, title.font.pointSize]);
-    check(artist.font.pointSize == 20 && fabs(weightOf(artist.font) - UIFontWeightRegular) < 0.01 && [artist.textColor isEqual:SGRSecondary()],
+    UIColor *artistInk = UIAccessibilityDarkerSystemColorsEnabled() ? SGRSecondary() : [UIColor colorWithWhite:1 alpha:0.48];
+    check(artist.font.pointSize == 20 && fabs(weightOf(artist.font) - UIFontWeightRegular) < 0.01 && [artist.textColor isEqual:artistInk],
           [NSString stringWithFormat:@"the artist takes 20 pt regular in the secondary color (%@ %.1f)", artist.font.fontName, artist.font.pointSize]);
     title.font = spotifyTitle;
     artist.textColor = UIColor.whiteColor;
-    check(title.font.pointSize == 20 && [artist.textColor isEqual:SGRSecondary()], @"Spotify's own font and color set again leave the Music app's type");
+    check(title.font.pointSize == 20 && [artist.textColor isEqual:artistInk], @"Spotify's own font and color set again leave the Music app's type");
     title.attributedText = [[NSAttributedString alloc] initWithString:titleText attributes:@{NSFontAttributeName: spotifyTitle}];
     check([title.text isEqualToString:titleText] && title.font.pointSize == 20 && fabs(weightOf(title.font) - UIFontWeightSemibold) < 0.01,
           @"Korean text set with Spotify's attributes keeps its words and takes the Music app's type");
@@ -702,8 +751,8 @@ static void run(UIWindow *window) {
 
     lyricsOpen = YES;
     SGRShownTitleRestyle();
-    check(title.font.pointSize == 17 && artist.font.pointSize == 17 && fabs(weightOf(title.font) - UIFontWeightSemibold) < 0.01,
-          @"with the lyrics open the title and artist are 17 over 17");
+    check(title.font.pointSize == 17 && artist.font.pointSize == 15 && fabs(weightOf(title.font) - UIFontWeightSemibold) < 0.01,
+          @"with the lyrics open the title and artist are 17 over 15");
     lyricsOpen = NO;
     SGRShownTitleRestyle();
     check(title.font.pointSize == 20 && artist.font.pointSize == 20, @"with the lyrics closed they are 20 again");

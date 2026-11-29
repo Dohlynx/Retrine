@@ -69,6 +69,8 @@ struct SGLyricsAttributes: ActivityAttributes {
         var accent: String?
         // The track's progress bar; nil or true shows it.
         var progressBar: Bool?
+        // Nil means the current title has no explicit badge, including states from older builds.
+        var explicitBadge: Bool?
     }
 }
 

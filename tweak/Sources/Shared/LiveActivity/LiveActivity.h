@@ -46,6 +46,7 @@
 #define SGKeyLiveActivityArtwork @"spotifyglass.liveActivity.artwork"
 #define SGKeyLiveActivityColors @"spotifyglass.liveActivity.colors"
 #define SGKeyLiveActivityProgressBar @"spotifyglass.liveActivity.progressBar"
+#define SGKeyLiveActivityExplicitBadge @"spotifyglass.liveActivity.explicitBadge"
 // What the keys were called while this was the redesign's alone; LiveActivity.x's %ctor moves them over.
 #define SGKeyLiveActivityWas @"spotifyglass.redesign.liveActivity"
 #define SGKeyLiveActivityViewWas @"spotifyglass.redesign.liveActivity.view"

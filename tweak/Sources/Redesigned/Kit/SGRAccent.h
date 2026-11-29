@@ -1,12 +1,40 @@
 // The redesign's accent token (SGRAccent.x), apart from the native look's. The saved pick defaults
 // to #37F200; negative picks Spotify's green. Automatic temporarily uses the page/playing cover.
 #import <UIKit/UIKit.h>
+#import "Core/SGPrefs.h"
 
 #define SGRKeyAccent @"spotifyglass.redesign.accent"   // 0xRRGGBB
 // The last color picked, kept while a preset is in place so Custom brings it back.
 #define SGRKeyAccentCustom @"spotifyglass.redesign.accent.custom"
 #define SGRKeyAccentAuto @"spotifyglass.redesign.accent.auto"
 #define SGRKeyHideExplicit @"spotifyglass.redesign.hideExplicit"
+#define SGRKeyExplicitBadgeStyle @"spotifyglass.redesign.explicitBadgeStyle"
+#define SGRExplicitBadgeDidChangeNotification @"SGRExplicitBadgeDidChange"
+
+typedef NS_ENUM(NSInteger, SGRExplicitBadgeStyle) {
+    SGRExplicitBadgeSpotify, SGRExplicitBadgeE, SGRExplicitBadge19, SGRExplicitBadgeHidden
+};
+
+static inline SGRExplicitBadgeStyle SGRExplicitBadgeStyleFrom(NSInteger stored, BOOL legacyHide) {
+    if (stored >= SGRExplicitBadgeSpotify && stored <= SGRExplicitBadgeHidden) return (SGRExplicitBadgeStyle)stored;
+    return legacyHide ? SGRExplicitBadgeHidden : SGRExplicitBadgeSpotify;
+}
+
+static inline SGRExplicitBadgeStyle SGRExplicitBadgeStyleNow(void) {
+    return SGRExplicitBadgeStyleFrom(SGInt(SGRKeyExplicitBadgeStyle, -1), SGFlag(SGRKeyHideExplicit, NO));
+}
+
+// Both symbols keep their vector outlines until drawn. A nil tint leaves E as a template for an image view.
+static inline UIImage *SGRExplicitBadgeImage(SGRExplicitBadgeStyle style, CGFloat side, UIColor *tint) {
+    if (side <= 0 || (style != SGRExplicitBadgeE && style != SGRExplicitBadge19)) return nil;
+    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:side];
+    UIImage *symbol = [UIImage systemImageNamed:style == SGRExplicitBadgeE ? @"e.square.fill" : @"19.circle"
+                              withConfiguration:size];
+    if (style == SGRExplicitBadgeE && !tint) return [symbol imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    UIColor *ink = style == SGRExplicitBadgeE ? tint : [UIColor colorWithRed:243/255.0 green:114/255.0 blue:127/255.0 alpha:1];
+    return [symbol imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
 // The redesign's own green until another is picked; Spotify's is a pick of its own, stored as -1.
 #define SGRDefaultAccent 0x37F200
 

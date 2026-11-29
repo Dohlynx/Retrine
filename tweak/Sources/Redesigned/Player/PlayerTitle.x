@@ -1,7 +1,7 @@
 // The song's title and artist as the redesign shows them: without the extras Simplify song titles takes off, and
 // in the user's language when Translate song titles has a translation in (Shared/Lyrics, Shared/LyricsTranslation),
 // in the Music app's type: the title 20 pt semibold over the artist 20 pt regular in the secondary color, and 17 over
-// 17 while the lyrics have the player (Spotify's were 24 bold over 16). Spotify's own two labels on the player
+// 15 while the lyrics have the player (Spotify's were 24 bold over 16). Spotify's own two labels on the player
 // (now-playing-title-label, now-playing-subtitle-label, PlayerLyrics.x's tree; in 9.1.90 each an Encore marquee view
 // drawing through a UILabel inside it, which is the one taken) are given a subclass of their own class that draws the
 // shown text, font and color whenever Spotify sets its own, plain or attributed, the way key-value observing subclasses
@@ -20,7 +20,7 @@
 // drawn after the title, the Music app's: the symbol for Spotify's mark ("19.circle.fill", "e.square.fill") in the
 // secondary color, a little more than the title's cap height, centered on it and half its size after it, where it
 // stays when the title is too long for the row, the title then ending that much sooner. It carries the shown
-// mark's accessibility, and its identifier, so Hide explicit badge (Kit/SGRExplicitBadge.x) clears it too.
+// mark's accessibility even when the explicit style clears the drawing and releases its title space.
 // A button of Spotify's arranged after the title (an episode's skip ad pill, the AI DJ's) stays beside it, the title
 // ending Spotify's spacing and the mark's room short of it; the ⋯ standing in the row's end where the add button's slot
 // is gone (an episode's row while the pill is up) has the row's arranged views end before it, by the row's trailing
@@ -199,6 +199,10 @@ static BOOL wantsHidden(UIView *holder) {
 
 // A held mark's holder stays hidden whatever Spotify asks, and the one mark after the title follows the wish.
 static void setHeldHidden(UIView *self, SEL _cmd, BOOL hidden) {
+    if (!objc_getAssociatedObject(self, &kWantsHiddenKey)) {
+        ((void (*)(id, SEL, BOOL))spotifys(self, _cmd))(self, _cmd, hidden);
+        return;
+    }
     BOOL changed = wantsHidden(self) != hidden;
     objc_setAssociatedObject(self, &kWantsHiddenKey, @(hidden), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     ((void (*)(id, SEL, BOOL))spotifys(self, _cmd))(self, _cmd, YES);
@@ -295,7 +299,7 @@ static CGRect untransformed(UIView *view) {
     return CGRectMake(view.center.x - size.width / 2, view.center.y - size.height / 2, size.width, size.height);
 }
 
-// Spotify's mark under `root` with the id, never the one drawn here, which carries the same id.
+// Spotify's mark under `root` with the id.
 static UIView *spotifyMark(UIView *root, NSString *identifier) {
     if ([root isKindOfClass:SGRTitleMark.class]) return nil;
     if ([root.accessibilityIdentifier isEqualToString:identifier]) return root;
@@ -312,6 +316,55 @@ static UIView *arrangedHolder(UIView *view, UIView *root) {
         if ([v.superview isKindOfClass:UIStackView.class] && [((UIStackView *)v.superview).arrangedSubviews containsObject:v]) return v;
     }
     return nil;
+}
+
+// An alpha or hidden change on the glyph need not lay out the title container. Observe just
+// the model layers of the source icons, their labels and holders.
+@interface SGRMarkVisibility : NSObject
+@property (nonatomic, strong) CALayer *layer;
+@end
+@implementation SGRMarkVisibility {
+    NSArray<NSString *> *_observedKeys;
+}
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (context != &_layer) { [super observeValueForKeyPath:path ofObject:object change:change context:context]; return; }
+    if ([path isEqual:@"bounds"] && CGRectIsEmpty([change[NSKeyValueChangeOldKey] CGRectValue]) ==
+                                    CGRectIsEmpty([change[NSKeyValueChangeNewKey] CGRectValue])) return;
+    if (NSThread.isMainThread) placeSoon();
+    else dispatch_async(dispatch_get_main_queue(), ^{ placeSoon(); });
+}
+- (void)dealloc {
+    for (NSString *key in _observedKeys) [_layer removeObserver:self forKeyPath:key context:&_layer];
+}
+- (instancetype)initWithView:(UIView *)view holder:(BOOL)holder {
+    if ((self = [super init])) {
+        _layer = view.layer;
+        // setHeldHidden: already tracks Spotify's wish. The holder's forced hidden flag is our own.
+        _observedKeys = holder ? @[@"opacity", @"bounds"] : @[@"hidden", @"opacity", @"bounds"];
+        for (NSString *key in _observedKeys)
+            [_layer addObserver:self forKeyPath:key options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew context:&_layer];
+    }
+    return self;
+}
+@end
+
+static void watchMarkVisibility(UIView *view, BOOL holder) {
+    static char key;
+    if (!objc_getAssociatedObject(view, &key))
+        objc_setAssociatedObject(view, &key, [[SGRMarkVisibility alloc] initWithView:view holder:holder], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+// Only this tweak's forced hidden flag is ignored. Spotify can leave the holder shown
+// while hiding or emptying the actual label inside it.
+static BOOL markIsShown(UIView *source, UIView *holder) {
+    if (wantsHidden(holder) || holder.alpha <= 0.01) return NO;
+    UIView *ink = drawingLabel(source) ?: source;
+    for (UIView *v = ink; v; v = v.superview) {
+        if (v != holder && (v.hidden || v.alpha <= 0.01)) return NO;
+        if ((v == ink || v == source) && CGRectIsEmpty(v.bounds)) return NO;
+        if (v == holder) return YES;
+    }
+    return NO;
 }
 
 // The Music app's symbol for the mark Spotify writes: a number in a circle, a letter in a square; nil for any other.
@@ -506,13 +559,23 @@ static void placeRowNow(void) {
     // Spotify's marks, the circled one first: the shown one is drawn and both holders stay hidden.
     NSMutableArray<UIView *> *holders = [NSMutableArray array];
     UIView *shown = nil;
+    SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
     UIImage *glyph = nil;
     for (NSString *identifier in @[kAgeID, kExplicitID]) {
         UIView *spotify = spotifyMark(container, identifier);
         UIView *holder = arrangedHolder(spotify, container);
-        UIImage *drawn = markGlyph(drawingLabel(spotify).text);
         if (!holder) continue;
-        if (!drawn) {
+        UILabel *label = drawingLabel(spotify);
+        watchMarkVisibility(holder, YES);
+        if (spotify != holder) watchMarkVisibility(spotify, NO);
+        if (label && label != spotify) watchMarkVisibility(label, NO);
+        UIImage *drawn = style == SGRExplicitBadgeSpotify ? markGlyph(label.text) : nil;
+        if (style == SGRExplicitBadgeSpotify && !drawn) {
+            NSNumber *wish = objc_getAssociatedObject(holder, &kWantsHiddenKey);
+            if (wish) {
+                objc_setAssociatedObject(holder, &kWantsHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                holder.hidden = wish.boolValue;
+            }
             static BOOL logged;
             if (!logged) SGLog(@"redesign player: no symbol for Spotify's mark \"%@\", which stays as Spotify draws it", drawingLabel(spotify).text);
             logged = YES;
@@ -522,12 +585,15 @@ static void placeRowNow(void) {
             SGROverride hiding[] = {{@selector(setHidden:), (IMP)setHeldHidden}};
             Class held = subclassOf(object_getClass(holder), kHolderPrefix, hiding, 1);
             if (!held) continue;
-            BOOL wish = holder.hidden;
             object_setClass(holder, held);
+        }
+        if (!objc_getAssociatedObject(holder, &kWantsHiddenKey)) {
+            BOOL wish = holder.hidden;
+            objc_setAssociatedObject(holder, &kWantsHiddenKey, @(wish), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             holder.hidden = wish;
         }
         [holders addObject:holder];
-        if (!shown && !wantsHidden(holder)) {
+        if (!shown && markIsShown(spotify, holder)) {
             shown = spotify;
             glyph = drawn;
         }
@@ -541,11 +607,12 @@ static void placeRowNow(void) {
     if (mark && mark.superview != container) [container insertSubview:mark aboveSubview:titleView];
     if (mark.hidden != !shown) mark.hidden = !shown;
     if (shown) {
+        if (style == SGRExplicitBadgeE || style == SGRExplicitBadge19)
+            glyph = SGRExplicitBadgeImage(style, markSide(title.font), nil);
         if (![mark.image isEqual:glyph]) mark.image = glyph;
         mark.isAccessibilityElement = shown.isAccessibilityElement;
         mark.accessibilityLabel = shown.accessibilityLabel;
         mark.accessibilityTraits = shown.accessibilityTraits;
-        if (![mark.accessibilityIdentifier isEqualToString:kExplicitID]) mark.accessibilityIdentifier = kExplicitID;
     }
     // The artist starts under the title once no other badge leads its line.
     UIStackView *badges = (UIStackView *)holders.firstObject.superview;
@@ -558,7 +625,7 @@ static void placeRowNow(void) {
         CGAffineTransform move = CGAffineTransformMakeTranslation(dx, 0);
         if (!CGAffineTransformEqualToTransform(artistView.transform, move)) artistView.transform = move;
     }
-    BOOL drawn = shown && !SGFlag(SGRKeyHideExplicit, NO);
+    BOOL drawn = shown && style != SGRExplicitBadgeHidden;
     CGFloat side = markSide(title.font);
     widenRow(titleView, title, drawn ? side + side * kMarkGapPerSide : 0);
     if (shown) placeMark(mark, titleView, title);
@@ -603,6 +670,9 @@ static void readTitleSettings(void) {
 %ctor {
     if (!SGRedesignedUI()) return;
     readTitleSettings();
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRExplicitBadgeDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        placeRow();
+    }];
     for (NSString *name in @[SGSimplifyTitlesDidChangeNotification, SGTranslatedTitleDidChangeNotification,
                              SGTitleTranslationSettingsDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
