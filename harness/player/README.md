@@ -1,5 +1,20 @@
 # Player harness
 
+## Music queue gestures
+
+On a portrait iPhone 17 Pro simulator, run the production queue page with XCUITest touches:
+
+```sh
+xcodebuild test -project harness/player/queue-touch/QueueTouch.xcodeproj -scheme QueueTouch \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -parallel-testing-enabled NO
+```
+
+The player fixture dismisses on its outer list's downward pan. One check delivers a queue revision
+between touch-down and UIKit's lift; a pull that began on the replaced grip must not dismiss, but
+a subsequent header pull must. The long-drag check holds a grip at the bottom edge, verifies the
+submitted order and reads neighboring song titles from the screenshot after the drop.
+`sh harness/player/queue-check.sh` and `sh harness/queue-history/check.sh` run the queue's Catalyst checks.
+
 ## Upcoming-track parsing without a simulator
 
 Run `sh harness/player/upcoming-tracks-check.sh` from the repository root. It extracts

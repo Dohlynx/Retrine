@@ -21,6 +21,7 @@
 #import "Player.h"
 #import "PlayerMix.h"
 #import "PlayerQueue.h"
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import <objc/message.h>
 
 static const NSUInteger kMaxRows = 50;
@@ -449,6 +450,31 @@ static BOOL queueViewIsVisible(UIView *view) {
     return YES;
 }
 
+// A queue report can replace the touched cell before UIKit begins reordering it. Decide who owns the
+// pull at touch-down, while the original grip is still known; UIKit still receives the grip's touches.
+@interface SGRQueueGripTouch : UIGestureRecognizer
+@end
+
+@implementation SGRQueueGripTouch
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    for (UIView *v = touches.anyObject.view; v && v != self.view; v = v.superview) {
+        if ([NSStringFromClass(v.class) containsString:@"Reorder"]) {
+            self.state = UIGestureRecognizerStateRecognized;
+            return;
+        }
+    }
+    self.state = UIGestureRecognizerStateFailed;
+}
+
+- (BOOL)shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+    if (other == ((UITableView *)self.view).panGestureRecognizer) return YES;
+    return [other isKindOfClass:UIPanGestureRecognizer.class] && other.view &&
+        [self.view.superview isDescendantOfView:other.view];
+}
+
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)other { return NO; }
+@end
+
 // The Music app's queue table: gripping a song's reorder control starts a drag at once rather than waiting through
 // UIScrollView's 150 ms touch delay (where a quick drag on iPad or inside Spotify's outer player scroll view turned
 // into scrolling instead of moving the row), while drags starting on the toggles or Clear still scroll the list.
@@ -457,18 +483,20 @@ static BOOL queueViewIsVisible(UIView *view) {
 
 @implementation SGRQueueTableView {
     NSHashTable<UIScrollView *> *_outerDelays;
-    NSHashTable<UIPanGestureRecognizer *> *_pausedPans;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame style:(UITableViewStyle)style {
     if (!(self = [super initWithFrame:frame style:style])) return nil;
     self.delaysContentTouches = NO;
     self.dragInteractionEnabled = NO;
+    SGRQueueGripTouch *grip = [[SGRQueueGripTouch alloc] initWithTarget:nil action:nil];
+    grip.cancelsTouchesInView = NO;
+    grip.delaysTouchesEnded = NO;
+    [self addGestureRecognizer:grip];
     return self;
 }
 
 - (void)dealloc {
-    [self restoreOuterPans];
     [self restoreOuterDelays];
 }
 
@@ -477,38 +505,9 @@ static BOOL queueViewIsVisible(UIView *view) {
     return [super touchesShouldCancelInContentView:view];
 }
 
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
-    if (gesture == self.panGestureRecognizer) {
-        CGPoint start = [gesture locationInView:self];
-        CGPoint travel = [self.panGestureRecognizer translationInView:self];
-        start.x -= travel.x;
-        start.y -= travel.y;
-        for (UIView *view = [self hitTest:start withEvent:nil]; view && view != self; view = view.superview) {
-            if ([NSStringFromClass(view.class) containsString:@"Reorder"]) return NO;
-        }
-    }
-    return [super gestureRecognizerShouldBegin:gesture];
-}
-
 - (void)restoreOuterDelays {
     for (UIScrollView *scroll in _outerDelays) scroll.delaysContentTouches = YES;
     [_outerDelays removeAllObjects];
-}
-
-- (void)pauseOuterPans {
-    if (!_pausedPans) _pausedPans = [NSHashTable weakObjectsHashTable];
-    for (UIView *v = self.superview; v; v = v.superview) {
-        for (UIGestureRecognizer *gesture in v.gestureRecognizers) {
-            if (![gesture isKindOfClass:UIPanGestureRecognizer.class] || !gesture.enabled) continue;
-            [_pausedPans addObject:(UIPanGestureRecognizer *)gesture];
-            gesture.enabled = NO;
-        }
-    }
-}
-
-- (void)restoreOuterPans {
-    for (UIPanGestureRecognizer *pan in _pausedPans) pan.enabled = YES;
-    [_pausedPans removeAllObjects];
 }
 
 - (void)didMoveToWindow {
@@ -2095,7 +2094,6 @@ static const CGFloat kMusicHistoryGap = 25;
     _dragGeneration++;
     _reordering = YES;
     _dragSnapshot = _snapshot;
-    if ([table isKindOfClass:SGRQueueTableView.class]) [(SGRQueueTableView *)table pauseOuterPans];
     if (_musicStyle) [self lift:[table cellForRowAtIndexPath:path]];
 }
 
@@ -2125,7 +2123,6 @@ static const CGFloat kMusicHistoryGap = 25;
 
 - (void)endReordering {
     if (!_reordering) return;
-    [(SGRQueueTableView *)self.tableView restoreOuterPans];
     // Finish outside UIKit's delegate stack, including its moveRow callback. A long hold has no timeout.
     NSUInteger generation = _dragGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -2136,7 +2133,6 @@ static const CGFloat kMusicHistoryGap = 25;
 - (void)finishReordering {
     if (!_reordering) return;
     _reordering = NO;
-    [(SGRQueueTableView *)self.tableView restoreOuterPans];
     _dragSnapshot = nil;
     _lifted.backgroundView = nil;
     _lifted = nil;

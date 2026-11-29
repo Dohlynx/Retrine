@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7">
+  <BuildAction>
+    <BuildActionEntries><BuildActionEntry buildForTesting="YES">
+      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="App" BuildableName="QueueTouch.app" BlueprintName="QueueTouch" ReferencedContainer="container:QueueTouch.xcodeproj"/>
+    </BuildActionEntry></BuildActionEntries>
+  </BuildAction>
+  <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB">
+    <Testables><TestableReference skipped="NO">
+      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="Tests" BuildableName="QueueTouchTests.xctest" BlueprintName="QueueTouchTests" ReferencedContainer="container:QueueTouch.xcodeproj"/>
+    </TestableReference></Testables>
+  </TestAction>
+</Scheme>

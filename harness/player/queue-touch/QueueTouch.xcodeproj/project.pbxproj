@@ -1,0 +1,30 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ objectVersion = 56;
+ objects = {
+  Project = { isa = PBXProject; buildConfigurationList = ProjectConfigs; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; mainGroup = Root; targets = (App, Tests); };
+  Root = { isa = PBXGroup; children = (QueueSource, CheckSource, TestSource, AppProduct, TestProduct); sourceTree = "<group>"; };
+  AppProduct = { isa = PBXFileReference; explicitFileType = wrapper.application; path = QueueTouch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  TestProduct = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = QueueTouchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+  QueueSource = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "../../../tweak/Sources/Redesigned/Player/PlayerQueue.m"; sourceTree = "<group>"; };
+  CheckSource = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "../queue-check.m"; sourceTree = "<group>"; };
+  TestSource = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueTouchTests.swift; sourceTree = "<group>"; };
+  QueueBuild = { isa = PBXBuildFile; fileRef = QueueSource; };
+  CheckBuild = { isa = PBXBuildFile; fileRef = CheckSource; };
+  TestBuild = { isa = PBXBuildFile; fileRef = TestSource; };
+  AppSources = { isa = PBXSourcesBuildPhase; files = (QueueBuild, CheckBuild); };
+  TestSources = { isa = PBXSourcesBuildPhase; files = (TestBuild); };
+  App = { isa = PBXNativeTarget; buildConfigurationList = AppConfigs; buildPhases = (AppSources); dependencies = (); name = QueueTouch; productName = QueueTouch; productReference = AppProduct; productType = "com.apple.product-type.application"; };
+  Tests = { isa = PBXNativeTarget; buildConfigurationList = TestConfigs; buildPhases = (TestSources); dependencies = (AppDependency); name = QueueTouchTests; productName = QueueTouchTests; productReference = TestProduct; productType = "com.apple.product-type.bundle.ui-testing"; };
+  AppDependency = { isa = PBXTargetDependency; target = App; targetProxy = AppProxy; };
+  AppProxy = { isa = PBXContainerItemProxy; containerPortal = Project; proxyType = 1; remoteGlobalIDString = App; remoteInfo = QueueTouch; };
+  ProjectConfigs = { isa = XCConfigurationList; buildConfigurations = (ProjectDebug); defaultConfigurationName = Debug; };
+  AppConfigs = { isa = XCConfigurationList; buildConfigurations = (AppDebug); defaultConfigurationName = Debug; };
+  TestConfigs = { isa = XCConfigurationList; buildConfigurations = (TestDebug); defaultConfigurationName = Debug; };
+  ProjectDebug = { isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; TARGETED_DEVICE_FAMILY = 1; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = "$(TARGET_NAME)"; }; };
+  AppDebug = { isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = com.retrine.queuetouch; HEADER_SEARCH_PATHS = "$(SRCROOT)/../../../tweak/Sources"; GCC_PREPROCESSOR_DEFINITIONS = QUEUE_TOUCH_APP; INFOPLIST_KEY_UILaunchScreen_Generation = YES; }; };
+  TestDebug = { isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = com.retrine.queuetouch.tests; TEST_TARGET_NAME = QueueTouch; SWIFT_VERSION = 5.0; }; };
+ };
+ rootObject = Project;
+}
