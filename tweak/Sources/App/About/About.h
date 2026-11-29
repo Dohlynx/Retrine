@@ -37,7 +37,8 @@ NSArray<SGUpdateRelease *> *SGUpdateReleases(void);   // newest first that count
 // empty when none does, nil when the reply is not a list of releases.
 NSArray<NSDictionary *> *SGUpdateReleasesFrom(NSData *data);
 BOOL SGUpdateChecked(void);   // a check has landed at least once
-// The lines of a release body as Release Please writes it, also what the What's new sheet reads.
+// The lines of a release body as Release Please writes it, also what the What's new sheet reads: its English
+// notes, when it has them, on screens in any language but Korean.
 NSArray<SGUpdateChange *> *SGUpdateChangesIn(NSString *body);
 SGUpdateRelease *SGUpdateNewestRelease(void);
 NSString *SGUpdateVersion(void);  // nil unless GitHub has a release newer than this build

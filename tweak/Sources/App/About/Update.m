@@ -118,7 +118,7 @@ static NSString *takeCommitURL(NSString **line) {
 // A release body into its lines: "### Features" names what follows, "* …" is a line of it, and a
 // line that wraps onto the next one is joined back together. Anything else -- the "## [0.19.0](…)"
 // heading release-please leads with, blank lines -- is dropped, the version being known already.
-NSArray<SGUpdateChange *> *SGUpdateChangesIn(NSString *body) {
+static NSArray<SGUpdateChange *> *changesIn(NSString *body) {
     NSMutableArray<SGUpdateChange *> *changes = [NSMutableArray array];
     NSString *kind = SGL(@"settings.mod.update.changes.header", @"Changes");
     SGUpdateChange *open = nil;
@@ -148,6 +148,20 @@ NSArray<SGUpdateChange *> *SGUpdateChangesIn(NSString *body) {
         }
     }
     return changes;
+}
+
+// The commits are written in Korean, so Release Please's notes are too. Under a line of kEnglishNotes a release
+// carries the same notes in English, added by hand (AGENTS.md, Releases): the Korean screens read what is above it,
+// every other language what is below. A release without them reads its Korean in every language.
+static NSString *const kEnglishNotes = @"<!-- en -->";
+
+NSArray<SGUpdateChange *> *SGUpdateChangesIn(NSString *body) {
+    NSRange marker = [body rangeOfString:kEnglishNotes];
+    if (marker.location == NSNotFound) return changesIn(body);
+    NSArray<SGUpdateChange *> *korean = changesIn([body substringToIndex:marker.location]);
+    if ([SGLanguage() isEqualToString:@"ko"]) return korean;
+    NSArray<SGUpdateChange *> *english = changesIn([body substringFromIndex:NSMaxRange(marker)]);
+    return english.count ? english : korean;
 }
 
 #pragma mark - what the last check left

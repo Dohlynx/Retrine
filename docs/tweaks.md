@@ -2816,7 +2816,8 @@ Auto / Off / On control per flag (a text field for the number and text ones), an
 (the row reads out where the build stands and opens the changelog of everything newer than it, or
 the build's own notes if it matches the latest eligible release. A build change bypasses the
 six-hour cache once; an older cached release contributes neither its date nor its notes. Releases are read
-from the releases Release Please cuts, with Check now, the release to get, all the releases and Tell
+from the releases Release Please cuts (their Korean notes, or on screens in any other language the English a
+release carries under a `<!-- en -->` line, as What's new reads CHANGELOG.md's section), with Check now, the release to get, all the releases and Tell
 me when one is out, the sheet a newer release brings up a few seconds after Spotify opens), the
 build and Spotify's version, the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
 settings. Mod › Storage links to Spotify's own storage settings (`spotify:config:storage`). Choose a cache

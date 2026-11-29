@@ -2,12 +2,17 @@
 #import "Core/SGPrefs.h"
 #import "../harness-fail.h"
 
+// Replaces the argument domain, so the launch line's own settings (the language) are carried into it.
 static void stored(NSArray *releases, BOOL betas) {
-    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{
+    static NSDictionary *launch;
+    if (!launch) launch = [NSUserDefaults.standardUserDefaults volatileDomainForName:NSArgumentDomain] ?: @{};
+    NSMutableDictionary *domain = [launch mutableCopy];
+    [domain addEntriesFromDictionary:@{
         @"spotifyglass.update.releases": releases,
         @"spotifyglass.update.checked": @1,
         SGKeyUpdateBetas: @(betas),
-    } forName:NSArgumentDomain];
+    }];
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:domain forName:NSArgumentDomain];
     SGPrefsChanged();
 }
 
@@ -36,6 +41,20 @@ int main(void) {
         NSData *tags = [@"[{\"tag_name\":\"v1.0\"},{\"tag_name\":\"v2\"},{\"tag_name\":\"v1.0.0\"}]" dataUsingEncoding:NSUTF8StringEncoding];
         NSArray *versions = [SGUpdateReleasesFrom(tags) valueForKey:@"version"];
         HARNESS_CHECK(([versions isEqual:@[@"2", @"1.0", @"1.0.0"]]));
+
+        // Korean screens read the notes above the English marker, every other language the English below it.
+        BOOL korean = [NSProcessInfo.processInfo.arguments containsObject:@"ko"];
+        NSString *commit = @" ([abc1234](https://github.com/owner/repo/commit/abc1234))";
+        NSString *both = [NSString stringWithFormat:@"## [2.0.0](https://github.com/owner/repo/compare/v1...v2)\n\n### Fixes\n\n"
+                          @"* 가사 수정%@\n\n<!-- en -->\n**English**\n\n### Fixes\n\n* Lyrics fix%@\n", commit, commit];
+        NSArray<SGUpdateChange *> *changes = SGUpdateChangesIn(both);
+        HARNESS_CHECK(changes.count == 1 && [changes.firstObject.kind isEqual:@"Fixes"] &&
+                      [changes.firstObject.url isEqual:@"https://github.com/owner/repo/commit/abc1234"]);
+        HARNESS_CHECK([changes.firstObject.text isEqual:korean ? @"가사 수정" : @"Lyrics fix"]);
+        changes = SGUpdateChangesIn(@"### Fixes\n* 가사 수정\n");
+        HARNESS_CHECK(changes.count == 1 && [changes.firstObject.text isEqual:@"가사 수정"]);
+        changes = SGUpdateChangesIn(@"### Fixes\n* 가사 수정\n\n<!-- en -->\n");
+        HARNESS_CHECK(changes.count == 1 && [changes.firstObject.text isEqual:@"가사 수정"]);
         NSLog(@"[harness] offline update selection PASS");
     }
     return 0;
