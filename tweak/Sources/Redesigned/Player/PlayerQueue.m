@@ -1786,9 +1786,14 @@ static const CGFloat kSnapDistance = 200;
         self->_fetching = NO;
         [self restorePlayerStateRetrying:retry];
     });
+    CFTimeInterval asked = CACurrentMediaTime();
     [player fetchQueue:^(id<SGRQueueSnapshot> queue) {
         typeof(self) self = weakSelf;
-        if (!self || generation != self->_fetchGeneration || !self->_fetching) return;
+        if (!self) return;
+        NSArray *coming = [queue respondsToSelector:@selector(nextTracks)] ? queue.nextTracks : nil;
+        SGLog(@"redesign queue: the queue read came back after %.0f ms with %lu songs to come%@", (CACurrentMediaTime() - asked) * 1000,
+              (unsigned long)([coming isKindOfClass:NSArray.class] ? coming.count : 0), self->_submittedKey ? @", a move waiting" : @"");
+        if (generation != self->_fetchGeneration || !self->_fetching) return;
         if (![self queueIsVisible]) { [self suspendQueue]; return; }
         self->_fetching = NO;
         if (self->_reportedKey != reported) {
@@ -2205,7 +2210,10 @@ static const CGFloat kMusicHistoryGap = 25;
     _signature = [self signature];
     NSArray *submitted = _reportedKey;
     NSUInteger generation = _fetchGeneration;
+    CFTimeInterval sendStart = CACurrentMediaTime();
     sendMove(snapshot, next);
+    SGLog(@"redesign queue: a move sent %lu songs to come, setQueue took %.0f ms", (unsigned long)next.count,
+          (CACurrentMediaTime() - sendStart) * 1000);
     // A queue command can be rejected without changing the reported revision. Reconcile from a fresh
     // Spotify snapshot in that case too. Until it arrives the grips stay drawn but no lift has a write base.
     __weak typeof(self) weakSelf = self;
