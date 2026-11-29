@@ -77,12 +77,17 @@ static SGRExplicitBadgeStyle trackBadge(SPTPlayerTrack *track) {
     return [metadata[@"is_explicit"] isEqual:@"true"] ? SGRExplicitBadgeE : SGRExplicitBadgeHidden;
 }
 
-static NSAttributedString *markedTitle(SPTPlayerTrack *track, UIFont *font, SGRExplicitBadgeStyle source) {
-    SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
-    if (!track.trackTitle.length || source == SGRExplicitBadgeHidden || style == SGRExplicitBadgeHidden) return nil;
+static SGRExplicitBadgeStyle shownBadge(SPTPlayerTrack *track) {
+    SGRExplicitBadgeStyle source = trackBadge(track), style = SGRExplicitBadgeStyleNow();
+    if (!track.trackTitle.length || source == SGRExplicitBadgeHidden || style == SGRExplicitBadgeHidden) return SGRExplicitBadgeHidden;
+    return style == SGRExplicitBadgeSpotify ? source : style;
+}
+
+static NSAttributedString *markedTitle(SPTPlayerTrack *track, UIFont *font, SGRExplicitBadgeStyle shown) {
+    if (!track.trackTitle.length || shown == SGRExplicitBadgeHidden) return nil;
     CGFloat side = ceil(font.capHeight * 1.1);
     NSTextAttachment *attachment = [NSTextAttachment new];
-    attachment.image = SGRExplicitBadgeImage(style == SGRExplicitBadgeSpotify ? source : style, side, SGRSecondary());
+    attachment.image = SGRExplicitBadgeImage(shown, side, SGRSecondary());
     attachment.bounds = CGRectMake(0, (font.capHeight - side) / 2, side, side);
     NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:[track.trackTitle stringByAppendingString:@" "]];
     [title appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
@@ -1140,6 +1145,8 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
     [self showBlend];
 }
 
+static char kCellBadgeKey;
+
 - (void)refreshBadgeStyle {
     if (_reordering) {
         _badgeRefreshPending = YES;
@@ -1150,15 +1157,20 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
     for (NSIndexPath *path in table.indexPathsForVisibleRows) {
         UITableViewCell *cell = [table cellForRowAtIndexPath:path];
         UIListContentConfiguration *content = (id)cell.contentConfiguration;
-        [self setTitleIn:content track:[self trackAt:path]];
+        if (![content isKindOfClass:UIListContentConfiguration.class]) continue;
+        SPTPlayerTrack *track = [self trackAt:path];
+        SGRExplicitBadgeStyle shown = shownBadge(track);
+        if ([objc_getAssociatedObject(cell, &kCellBadgeKey) isEqual:@(shown)]) continue;
+        [self setTitleIn:content cell:cell track:track shown:shown];
         cell.contentConfiguration = content;
     }
 }
 
-- (void)setTitleIn:(UIListContentConfiguration *)content track:(SPTPlayerTrack *)track {
-    NSAttributedString *marked = markedTitle(track, content.textProperties.font, trackBadge(track));
+- (void)setTitleIn:(UIListContentConfiguration *)content cell:(UITableViewCell *)cell track:(SPTPlayerTrack *)track shown:(SGRExplicitBadgeStyle)shown {
+    NSAttributedString *marked = markedTitle(track, content.textProperties.font, shown);
     if (marked) content.attributedText = marked;
     else content.text = track.trackTitle;
+    objc_setAssociatedObject(cell, &kCellBadgeKey, @(shown), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 - (NSArray *)signature {
@@ -2018,7 +2030,7 @@ static const CGFloat kMusicHistoryGap = 25;
         cell.preservesSuperviewLayoutMargins = NO;
         cell.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, SGRPlayerSideMargin, 0, SGRPlayerSideMargin);
     }
-    [self setTitleIn:content track:track];
+    [self setTitleIn:content cell:cell track:track shown:shownBadge(track)];
     cell.contentConfiguration = content;
     cell.isAccessibilityElement = YES;
     cell.accessibilityLabel = artist ? [NSString stringWithFormat:@"%@, %@", title, artist] : title;
@@ -2037,8 +2049,12 @@ static const CGFloat kMusicHistoryGap = 25;
     UIImage *image = [self coverOf:track];
     UIListContentConfiguration *content = (id)cell.contentConfiguration;
     if (![content isKindOfClass:UIListContentConfiguration.class]) return;
-    [self setTitleIn:content track:track];
-    if (image) content.image = image;
+    SGRExplicitBadgeStyle shown = shownBadge(track);
+    BOOL titleChanged = ![objc_getAssociatedObject(cell, &kCellBadgeKey) isEqual:@(shown)];
+    BOOL imageChanged = image && image != content.image;
+    if (!titleChanged && !imageChanged) return;
+    if (titleChanged) [self setTitleIn:content cell:cell track:track shown:shown];
+    if (imageChanged) content.image = image;
     cell.contentConfiguration = content;
 }
 

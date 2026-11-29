@@ -231,6 +231,20 @@ static NSArray<UIView *> *snapshotClips(void) {
     return clips;
 }
 
+// Wait for WindowServer to commit the freshly shown window's initial frame so snapshotViewAfterScreenUpdates:NO
+// sees rendered rows the way a user tapping a visible row does.
+static void waitForInitialPaint(void) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
+    while ([deadline timeIntervalSinceNow] > 0) {
+        [CATransaction flush];
+        UITableViewCell *first = [list.tableView cellForRowAtIndexPath:upcoming(0)];
+        UITableViewCell *second = [list.tableView cellForRowAtIndexPath:upcoming(1)];
+        if (first && second && [first snapshotViewAfterScreenUpdates:NO] && [second snapshotViewAfterScreenUpdates:NO]) return;
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+    }
+    HARNESS_FAIL(@"initial queue rows did not render before snapshot check");
+}
+
 static void run(void) {
     player = [QueuePlayer new];
     player.currentQueue = [QueueSnapshot new];
@@ -251,6 +265,7 @@ static void run(void) {
     list = (SGRPlayerQueueController *)page.childViewControllers.firstObject;
     watchedTable = list.tableView;
     settle();
+    waitForInitialPaint();
     expectHistory(@[@"h0", @"h1", @"h2"], @"History starts as Spotify reports it");
 
     // 1. A song further down Continue Playing, Spotify keeping the songs skipped as played.
